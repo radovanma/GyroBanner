@@ -1,18 +1,16 @@
 <!DOCTYPE html>
-<html lang="cs" class="dark">
+<html lang="cs">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>GyroBanner — Nápis ovládaný máváním</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&display=swap" rel="stylesheet" />
+  <title>GyroBanner v2 — Světelný nápis ovládaný máváním</title>
   <style>
-    /* Základní reset a zamezení nechtěného scrollování či výběru textu na iOS */
-    * {
+    /* =======================================================================
+       ZÁKLADNÍ VZHLED A ZAMEZENÍ NECHTĚNÝM GESTŮM NA iOS SAFARI
+       ======================================================================= */
+    *, *::before, *::after {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
@@ -26,261 +24,746 @@
       height: 100%;
       overflow: hidden;
       background-color: #000000;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
       overscroll-behavior: none;
+      touch-action: none;
     }
 
-    /* Povolení výběru textu pouze v textovém poli */
+    input[type="text"], input[type="range"] {
+      touch-action: manipulation;
+    }
+
     input[type="text"] {
       user-select: text;
       -webkit-user-select: text;
     }
 
-    /* Plátno pro obří nápis */
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --banner-color: #FFE600;
+      --banner-size: 76vh;
+      --banner-weight: 900;
+      --banner-tracking: 0em;
+      --banner-stretch: 1;
+      --banner-glow: none;
+    }
+
+    /* Hlavní jeviště na čistě černém pozadí */
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    /* Nápis přes celou výšku displeje */
     #banner-track {
       position: absolute;
       top: 50%;
       left: 50%;
-      transform: translate3d(-50%, -50%, 0);
       white-space: nowrap;
-      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Arial Black', Impact, sans-serif;
-      font-weight: 900;
+      color: var(--banner-color);
+      font-size: var(--banner-size);
+      font-weight: var(--banner-weight);
+      letter-spacing: var(--banner-tracking);
       line-height: 0.92;
-      letter-spacing: -0.02em;
+      font-stretch: 100%;
+      text-shadow: var(--banner-glow);
+      transform-origin: center center;
+      transform: translate3d(-50%, -50%, 0) scaleX(var(--banner-stretch));
       will-change: transform;
       pointer-events: none;
-      padding: 0 12vw;
+      padding: 0 14vw;
+      font-synthesis-weight: none;
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* Boční clony pro úzký POV režim (Persistence of Vision) */
+    /* Režim otočení textu na šířku (vhodné pro držení na výšku nebo nad hlavou) */
+    body.rotate-cw #banner-track {
+      --base-rot: 90deg;
+    }
+    body.rotate-ccw #banner-track {
+      --base-rot: -90deg;
+    }
+    body:not(.rotate-cw):not(.rotate-ccw) #banner-track {
+      --base-rot: 0deg;
+    }
+
+    /* Boční clony pro úzký POV pruh */
     .pov-curtain {
       position: fixed;
       top: 0;
       bottom: 0;
-      background-color: #000000;
+      background: #000000;
       z-index: 15;
       pointer-events: none;
-      transition: width 0.2s ease;
+      width: 0%;
+      transition: width 0.14s ease-out;
+    }
+    #pov-left { left: 0; }
+    #pov-right { right: 0; }
+
+    /* Jemná vodítka čitelnosti při pohybu (svislé předěly / ztmavení okrajů) */
+    #motion-guides {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      background:
+        linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 86%, rgba(0,0,0,0.82) 100%),
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.08) 0 2px, transparent 2px 96px);
+    }
+    body.guides-on #motion-guides {
+      opacity: 1;
     }
 
-    /* Vlastní vzhled posuvníků pro pohodlné ovládání prstem */
-    input[type="range"] {
-      -webkit-appearance: none;
-      appearance: none;
-      background: #27272a;
+    /* Ukazatel středu a aktuálního úhlu na spodním okraji */
+    #angle-bar {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: calc(6px + var(--safe-bottom));
       height: 8px;
       border-radius: 999px;
+      background: rgba(39, 39, 42, 0.85);
+      z-index: 20;
+      pointer-events: none;
+    }
+    #angle-center-mark {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      left: 50%;
+      width: 2px;
+      transform: translateX(-50%);
+      background: #a1a1aa;
+      border-radius: 2px;
+    }
+    #angle-thumb {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 22px;
+      height: 14px;
+      border-radius: 999px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+      transform: translate(-50%, -50%);
+    }
+
+    /* Horní plovoucí lišta pro ovládání jednou rukou */
+    #top-bar {
+      position: fixed;
+      top: calc(10px + var(--safe-top));
+      left: 12px;
+      right: 12px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .pill-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(24, 24, 27, 0.86);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .pill-btn:active {
+      transform: scale(0.95);
+    }
+
+    .pill-btn.accent {
+      border-color: rgba(250, 204, 21, 0.55);
+      color: #fde047;
+    }
+
+    #status-pill {
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(24, 24, 27, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #d4d4d8;
+      font-size: 12px;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    #status-pill.visible {
+      display: inline-flex;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      flex-shrink: 0;
+    }
+    .status-dot.warn { background: #f59e0b; }
+    .status-dot.demo { background: #38bdf8; }
+
+    /* Úvodní obrazovka pro aktivaci senzorů v iOS Safari */
+    #start-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    #start-modal.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      max-height: 92vh;
+      overflow-y: auto;
+      border-radius: 28px;
+      background: #141417;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .modal-desc {
+      margin: 8px 0 0;
+      font-size: 14px;
+      line-height: 1.45;
+      color: #a1a1aa;
+    }
+
+    /* Spodní ovládací panel */
+    #settings-drawer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      max-height: 82vh;
+      overflow-y: auto;
+      border-radius: 26px 26px 0 0;
+      background: rgba(18, 18, 22, 0.96);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 18px 16px calc(24px + var(--safe-bottom));
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.85);
+      display: none;
+    }
+
+    #settings-drawer.open {
+      display: block;
+    }
+
+    .drawer-inner {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .telemetry {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: #a1a1aa;
+      margin-top: 3px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .field-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #a1a1aa;
+    }
+
+    .badge-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fde047;
+      background: rgba(250, 204, 21, 0.12);
+      padding: 3px 8px;
+      border-radius: 8px;
+    }
+
+    .text-input {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: #000000;
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 700;
       outline: none;
+    }
+
+    .text-input:focus {
+      border-color: #facc15;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 28px;
+      background: transparent;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #27272a;
     }
 
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
-      appearance: none;
       width: 24px;
       height: 24px;
       border-radius: 50%;
       background: #ffffff;
-      cursor: pointer;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+      margin-top: -8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
     }
 
-    /* Safe area odsazení pro iPhone výřez a spodní lištu */
-    .safe-top {
-      padding-top: max(14px, env(safe-area-inset-top));
+    .chip-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
     }
-    .safe-bottom {
-      padding-bottom: max(16px, env(safe-area-inset-bottom));
+
+    .chip-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .chip-btn {
+      min-height: 40px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #09090b;
+      color: #e4e4e7;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .chip-btn.active {
+      border-color: #facc15;
+      background: rgba(250, 204, 21, 0.14);
+      color: #fde047;
+    }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .toggle-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #09090b;
+      cursor: pointer;
+    }
+
+    .toggle-card strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .toggle-card small {
+      display: block;
+      font-size: 11px;
+      color: #a1a1aa;
+      margin-top: 2px;
+    }
+
+    .toggle-card input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: #facc15;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .primary-btn {
+      width: 100%;
+      min-height: 50px;
+      padding: 12px 18px;
+      border: none;
+      border-radius: 16px;
+      background: #facc15;
+      color: #000000;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(250, 204, 21, 0.25);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.98);
+    }
+
+    .secondary-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #27272a;
+      color: #e4e4e7;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .alert-box {
+      display: none;
+      padding: 12px;
+      border-radius: 14px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .alert-box.show {
+      display: block;
+    }
+
+    .alert-warn {
+      background: rgba(127, 29, 29, 0.55);
+      border: 1px solid rgba(248, 113, 113, 0.5);
+      color: #fecaca;
+    }
+
+    .alert-info {
+      background: rgba(120, 53, 15, 0.55);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+
+    .sub-panel {
+      display: none;
+      padding: 12px;
+      border-radius: 16px;
+      background: #09090b;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sub-panel.open {
+      display: flex;
     }
   </style>
 </head>
-<body class="bg-black text-white relative">
+<body>
 
-  <!-- Hlavní plocha s nápisem (klepnutím vycentruje 0°) -->
-  <main id="stage" class="fixed inset-0 w-full h-full bg-black overflow-hidden cursor-pointer" title="Klepnutím vycentrujete střed">
-    <div id="banner-track" style="color: #FFE600; font-size: 72vh;">JSME TADY!</div>
+  <!-- HLAVNÍ PLOCHA NÁPISU (klepnutím se vycentruje střed 0°) -->
+  <main id="stage" aria-label="Světelný nápis">
+    <div id="banner-track">JSEM TADY!</div>
 
-    <!-- Clony pro úzký POV režim -->
-    <div id="pov-left" class="pov-curtain left-0" style="width: 0%;"></div>
-    <div id="pov-right" class="pov-curtain right-0" style="width: 0%;"></div>
+    <!-- Vodítka pro lepší čitelnost při pohybu -->
+    <div id="motion-guides"></div>
 
-    <!-- Jemná vizuální stupnice aktuálního úhlu na samém spodním okraji -->
-    <div class="fixed bottom-0 left-0 right-0 h-1.5 bg-zinc-900/80 z-20 pointer-events-none">
-      <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-zinc-600 -translate-x-1/2"></div>
-      <div id="angle-cursor" class="absolute top-0 bottom-0 w-6 -ml-3 rounded-full bg-white/80 transition-transform duration-75" style="left: 50%;"></div>
+    <!-- Clony pro úzký POV pruh -->
+    <div id="pov-left" class="pov-curtain"></div>
+    <div id="pov-right" class="pov-curtain"></div>
+
+    <!-- Spodní ukazatel aktuálního horizontálního úhlu mávání -->
+    <div id="angle-bar" aria-hidden="true">
+      <div id="angle-center-mark"></div>
+      <div id="angle-thumb"></div>
     </div>
   </main>
 
-  <!-- Plovoucí horní lišta rychlých akcí (minimalistická, nerušivá) -->
-  <header id="quick-bar" class="fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-4 safe-top pointer-events-none">
-    <button id="btn-recenter" type="button" class="pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-full bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/80 text-sm font-semibold text-white backdrop-blur-md shadow-lg transition">
-      <svg class="w-4 h-4 text-yellow-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.364 6.364l-2.121-2.121M8.757 8.757L6.636 6.636m12.728 0l-2.121 2.121M8.757 15.243l-2.121 2.121" />
-      </svg>
+  <!-- HORNÍ OVLÁDACÍ LIŠTA PRO JEDNU RUKU -->
+  <header id="top-bar">
+    <button id="btn-recenter" class="pill-btn accent" type="button" title="Vycentrovat střed (0°)">
+      <span>◎</span>
       <span>Střed (0°)</span>
     </button>
 
-    <div class="pointer-events-auto flex items-center gap-2">
-      <span id="status-badge" class="hidden sm:inline-flex items-center px-3 py-1.5 rounded-full bg-zinc-900/80 border border-zinc-800 text-xs font-medium text-zinc-300 backdrop-blur-md">
-        Čekám na start
-      </span>
-      <button id="btn-toggle-panel" type="button" class="flex items-center gap-2 px-4 py-2.5 rounded-full bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/80 text-sm font-semibold text-white backdrop-blur-md shadow-lg transition">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
-        </svg>
-        <span id="toggle-panel-label">Nastavení</span>
-      </button>
+    <div id="status-pill">
+      <span id="status-dot" class="status-dot"></span>
+      <span id="status-text">Připraveno</span>
     </div>
+
+    <button id="btn-toggle-drawer" class="pill-btn" type="button">
+      <span>⚙</span>
+      <span id="drawer-toggle-label">Nastavení</span>
+    </button>
   </header>
 
-  <!-- Úvodní aktivační obrazovka pro iOS Safari (vyžaduje kliknutí uživatele pro přístup ke gyroskopu) -->
-  <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/92 backdrop-blur-md">
-    <div class="w-full max-w-md rounded-3xl bg-zinc-900 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-6">
-      <div class="space-y-2 text-center">
-        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-yellow-400/15 text-yellow-400 mb-1">
-          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
-          </svg>
-        </div>
-        <h1 class="text-2xl font-black tracking-tight text-white">GyroBanner</h1>
-        <p class="text-sm text-zinc-400 leading-relaxed">
-          Máváním ruky ze strany na stranu posouváte obří nápis v prostoru. Pro fungování v iPhone Safari je nutné povolit pohybové senzory.
-        </p>
+  <!-- ÚVODNÍ MODÁLNÍ OKNO PRO POVOLENÍ SENZORŮ V iOS SAFARI -->
+  <section id="start-modal" role="dialog" aria-modal="true" aria-labelledby="start-title">
+    <div class="modal-card">
+      <h1 id="start-title" class="modal-title">GyroBanner v2</h1>
+      <p class="modal-desc">
+        Nápis ovládaný horizontálním máváním ruky — funkční před obličejem i při zvednutí mobilu nad hlavu.
+      </p>
+
+      <div class="field-group" style="margin-top: 16px;">
+        <label for="start-text" class="field-label">Text nápisu</label>
+        <input id="start-text" class="text-input" type="text" value="JSEM TADY!" maxlength="60" placeholder="Např. TADY! nebo VÝSTUP" />
       </div>
 
-      <!-- Rychlé zadání textu už před spuštěním -->
-      <div class="space-y-2">
-        <label for="initial-text" class="block text-xs font-bold uppercase tracking-wider text-zinc-400">Text nápisu</label>
-        <input id="initial-text" type="text" value="JSME TADY!" maxlength="60" placeholder="Zadejte krátký nápis..."
-          class="w-full px-4 py-3.5 rounded-2xl bg-black border border-zinc-700 text-white text-lg font-bold focus:outline-none focus:border-yellow-400 transition" />
+      <div id="https-alert" class="alert-box alert-warn" style="margin-top: 14px;">
+        Stránka neběží přes <strong>HTTPS</strong>. Safari na iPhonu na nezabezpečeném připojení nebo lokálním souboru blokuje přístup k pohybovým senzorům.
       </div>
 
-      <!-- Upozornění na HTTPS pokud stránka neběží zabezpečeně -->
-      <div id="https-warning" class="hidden rounded-2xl bg-red-950/70 border border-red-800/80 p-3.5 text-xs text-red-200 leading-relaxed">
-        <strong>Pozor:</strong> Stránka neběží přes zabezpečené <strong>HTTPS</strong>. Safari na iPhonu z bezpečnostních důvodů blokuje gyroskop na nezabezpečených adresách (HTTP nebo lokální soubor).
-      </div>
+      <div id="sensor-error" class="alert-box alert-info" style="margin-top: 14px;"></div>
 
-      <div id="error-box" class="hidden rounded-2xl bg-amber-950/70 border border-amber-700/80 p-3.5 text-xs text-amber-200 leading-relaxed"></div>
-
-      <div class="space-y-3 pt-1">
-        <button id="btn-start-gyro" type="button"
-          class="w-full py-4 px-6 rounded-2xl bg-yellow-400 hover:bg-yellow-300 active:scale-[0.98] text-black font-black text-base tracking-wide shadow-lg shadow-yellow-400/20 transition cursor-pointer">
-          Spustit gyroskop a nápis
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 18px;">
+        <button id="btn-start-sensors" class="primary-btn" type="button">
+          Spustit gyroskop a mávání
         </button>
-
-        <button id="btn-start-demo" type="button"
-          class="w-full py-3 px-4 rounded-2xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-300 font-semibold text-sm transition cursor-pointer">
-          Vyzkoušet bez gyroskopu (myš / posuvník)
+        <button id="btn-start-demo" class="secondary-btn" type="button">
+          Vyzkoušet bez senzorů (posuvník / myš)
         </button>
       </div>
 
-      <p class="text-[11px] text-center text-zinc-500">
-        Tip: Nastavte jas displeje iPhonu na maximum a zamkněte orientaci obrazovky.
+      <p class="modal-desc" style="font-size: 12px; text-align: center; margin-top: 14px;">
+        Tip: Nastavte jas iPhonu na 100 % a po zvednutí ruky klepněte na <strong>Střed (0°)</strong>.
       </p>
     </div>
-  </div>
+  </section>
 
-  <!-- Výsuvný ovládací panel (spodní šuplík) -->
-  <aside id="control-panel" class="hidden fixed inset-x-0 bottom-0 z-40 max-h-[82vh] overflow-y-auto rounded-t-3xl bg-zinc-900/95 border-t border-zinc-800 p-5 sm:p-6 safe-bottom backdrop-blur-xl shadow-2xl">
-    <div class="max-w-xl mx-auto space-y-5">
-      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+  <!-- NASTAVOVACÍ PANEL -->
+  <aside id="settings-drawer" aria-label="Nastavení banneru a čitelnosti">
+    <div class="drawer-inner">
+      <div class="drawer-header">
         <div>
-          <h2 class="text-base font-bold text-white">Nastavení nápisu a mávání</h2>
-          <p id="sensor-telemetry" class="text-xs text-zinc-400 font-mono mt-0.5">Úhel: 0.0° | Režim: Gyroskop</p>
+          <strong style="font-size: 16px;">Nastavení nápisu a mávání</strong>
+          <div id="telemetry-readout" class="telemetry">Úhel: 0.0° | Poloha: čelem | Režim: —</div>
         </div>
-        <button id="btn-close-panel" type="button" class="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">
-          Skrýt panel
+        <button id="btn-close-drawer" class="chip-btn" type="button" style="padding: 8px 14px;">
+          Zavřít
         </button>
       </div>
 
       <!-- Text nápisu -->
-      <div class="space-y-1.5">
-        <label for="banner-input" class="block text-xs font-bold uppercase tracking-wider text-zinc-400">Text nápisu</label>
-        <input id="banner-input" type="text" value="JSME TADY!" maxlength="60"
-          class="w-full px-4 py-3 rounded-2xl bg-black border border-zinc-700 text-white text-base font-bold focus:outline-none focus:border-yellow-400" />
+      <div class="field-group">
+        <label for="banner-text" class="field-label">Text nápisu</label>
+        <input id="banner-text" class="text-input" type="text" value="JSEM TADY!" maxlength="60" />
+      </div>
+
+      <!-- Tučnost písma (300 až 900 + rychlé volby) -->
+      <div class="field-group">
+        <div class="field-row-top">
+          <label for="weight-slider" class="field-label">Tučnost písma (Font Weight)</label>
+          <span id="weight-val" class="badge-val">900 (Black)</span>
+        </div>
+        <input id="weight-slider" type="range" min="300" max="900" step="100" value="900" />
+        <div class="chip-row" id="weight-presets">
+          <button type="button" class="chip-btn" data-weight="300" style="font-weight: 300;">Tenké 300</button>
+          <button type="button" class="chip-btn" data-weight="500" style="font-weight: 500;">Střední 500</button>
+          <button type="button" class="chip-btn" data-weight="700" style="font-weight: 700;">Tučné 700</button>
+          <button type="button" class="chip-btn active" data-weight="900" style="font-weight: 900;">Extra 900</button>
+        </div>
       </div>
 
       <!-- Barva textu -->
-      <div class="space-y-2">
-        <span class="block text-xs font-bold uppercase tracking-wider text-zinc-400">Barva na černém pozadí</span>
-        <div class="grid grid-cols-4 gap-2.5" id="color-presets">
-          <button type="button" data-color="#FFE600" class="color-btn flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-black border-2 border-yellow-400 text-xs font-bold text-yellow-400">
-            <span class="w-3 h-3 rounded-full bg-[#FFE600]"></span> Žlutá
+      <div class="field-group">
+        <span class="field-label">Barva na černém pozadí</span>
+        <div class="chip-row" id="color-presets">
+          <button type="button" class="chip-btn active" data-color="#FFE600" data-glow="0 0 14px rgba(255,230,0,0.45)">
+            <span style="width:10px;height:10px;border-radius:50%;background:#FFE600;"></span> Žlutá
           </button>
-          <button type="button" data-color="#FFFFFF" class="color-btn flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-black border border-zinc-700 text-xs font-bold text-white">
-            <span class="w-3 h-3 rounded-full bg-white"></span> Bílá
+          <button type="button" class="chip-btn" data-color="#FFFFFF" data-glow="0 0 14px rgba(255,255,255,0.4)">
+            <span style="width:10px;height:10px;border-radius:50%;background:#FFFFFF;"></span> Bílá
           </button>
-          <button type="button" data-color="#00FF41" class="color-btn flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-black border border-zinc-700 text-xs font-bold text-[#00FF41]">
-            <span class="w-3 h-3 rounded-full bg-[#00FF41]"></span> Zelená
+          <button type="button" class="chip-btn" data-color="#00FF41" data-glow="0 0 14px rgba(0,255,65,0.45)">
+            <span style="width:10px;height:10px;border-radius:50%;background:#00FF41;"></span> Zelená
           </button>
-          <button type="button" data-color="#FF2A2A" class="color-btn flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-black border border-zinc-700 text-xs font-bold text-[#FF2A2A]">
-            <span class="w-3 h-3 rounded-full bg-[#FF2A2A]"></span> Červená
+          <button type="button" class="chip-btn" data-color="#FF3B30" data-glow="0 0 14px rgba(255,59,48,0.45)">
+            <span style="width:10px;height:10px;border-radius:50%;background:#FF3B30;"></span> Červená
           </button>
         </div>
       </div>
 
-      <!-- Úhel rozmachu (šířka virtuálního nápisu ve vzduchu) -->
-      <div class="space-y-2">
-        <div class="flex justify-between items-center">
-          <label for="sweep-slider" class="text-xs font-bold uppercase tracking-wider text-zinc-400">Úhel rozmachu ruky</label>
-          <span id="sweep-value" class="text-xs font-mono font-bold text-yellow-400 bg-yellow-400/10 px-2.5 py-1 rounded-lg">55° (~80 cm)</span>
-        </div>
-        <input id="sweep-slider" type="range" min="20" max="120" step="5" value="55" class="w-full" />
-        <div class="flex justify-between text-[11px] text-zinc-500">
-          <span>20° (krátký pohyb)</span>
-          <span>55° (~80 cm)</span>
-          <span>120° (široký oblouk)</span>
+      <!-- Režim zobrazení pro omezení šmouh a čitelnost -->
+      <div class="field-group">
+        <span class="field-label">Režim čitelnosti při pohybu</span>
+        <div class="chip-row-3" id="readability-modes">
+          <button type="button" class="chip-btn active" data-mode="window">Výřez</button>
+          <button type="button" class="chip-btn" data-mode="anti-smear">Bez šmouh</button>
+          <button type="button" class="chip-btn" data-mode="pov">Úzký POV</button>
         </div>
       </div>
 
-      <!-- Velikost písma -->
-      <div class="space-y-2">
-        <div class="flex justify-between items-center">
-          <label for="size-slider" class="text-xs font-bold uppercase tracking-wider text-zinc-400">Výška písma na displeji</label>
-          <span id="size-value" class="text-xs font-mono font-bold text-zinc-200">78 %</span>
+      <!-- Doplňkové posuvníky pro omezení rozmazání při pohybu -->
+      <div id="anti-smear-panel" class="sub-panel">
+        <div class="field-row-top">
+          <label for="spacing-slider" class="field-label">Rozestup znaků (proti slévání)</label>
+          <span id="spacing-val" class="badge-val">+0.04 em</span>
         </div>
-        <input id="size-slider" type="range" min="35" max="96" step="1" value="78" class="w-full" />
+        <input id="spacing-slider" type="range" min="-2" max="25" step="1" value="4" />
+
+        <div class="field-row-top">
+          <label for="stretch-slider" class="field-label">Šířka znaků (horizontální roztažení)</label>
+          <span id="stretch-val" class="badge-val">1.00×</span>
+        </div>
+        <input id="stretch-slider" type="range" min="80" max="140" step="2" value="100" />
       </div>
 
-      <!-- Manuální simulace (aktivní v demo režimu nebo pro jemné doladění) -->
-      <div id="manual-sim-box" class="hidden space-y-2 rounded-2xl bg-zinc-950 border border-zinc-800 p-3.5">
-        <div class="flex justify-between items-center">
-          <label for="manual-angle-slider" class="text-xs font-bold text-zinc-300">Simulace mávání rukou (Demo)</label>
-          <span id="manual-angle-val" class="text-xs font-mono text-zinc-400">0°</span>
+      <div id="pov-panel" class="sub-panel">
+        <div class="field-row-top">
+          <label for="pov-width-slider" class="field-label">Šířka světelné štěrbiny</label>
+          <span id="pov-width-val" class="badge-val">10 %</span>
         </div>
-        <input id="manual-angle-slider" type="range" min="-60" max="60" step="0.5" value="0" class="w-full" />
+        <input id="pov-width-slider" type="range" min="3" max="35" step="1" value="10" />
       </div>
 
-      <!-- Přepínače: Směr a Úzký POV pruh -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-        <label class="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-950 border border-zinc-800 cursor-pointer">
+      <!-- Úhel mávání a výška písma -->
+      <div class="field-group">
+        <div class="field-row-top">
+          <label for="sweep-slider" class="field-label">Úhel mávání (šířka oblouku)</label>
+          <span id="sweep-val" class="badge-val">55° (~80 cm)</span>
+        </div>
+        <input id="sweep-slider" type="range" min="20" max="120" step="5" value="55" />
+      </div>
+
+      <div class="field-group">
+        <div class="field-row-top">
+          <label for="size-slider" class="field-label">Výška nápisu na displeji</label>
+          <span id="size-val" class="badge-val">76 %</span>
+        </div>
+        <input id="size-slider" type="range" min="30" max="96" step="1" value="76" />
+      </div>
+
+      <!-- Manuální ovladač pro demo režim nebo testování bez mávání -->
+      <div id="demo-control-panel" class="sub-panel">
+        <div class="field-row-top">
+          <label for="demo-angle-slider" class="field-label">Simulace úhlu mávání</label>
+          <span id="demo-angle-val" class="badge-val">0.0°</span>
+        </div>
+        <input id="demo-angle-slider" type="range" min="-60" max="60" step="0.5" value="0" />
+      </div>
+
+      <!-- Přepínače orientace, vodítek a směru -->
+      <div class="toggle-grid">
+        <label class="toggle-card">
           <div>
-            <div class="text-sm font-bold text-white">Obrátit směr</div>
-            <div class="text-[11px] text-zinc-400">Prohození vlevo / vpravo</div>
+            <strong>Otočit nápis 90°</strong>
+            <small>Snadnější čtení v ruce</small>
           </div>
-          <input id="chk-invert" type="checkbox" class="w-5 h-5 accent-yellow-400 rounded cursor-pointer" />
+          <input id="chk-rotate" type="checkbox" />
         </label>
 
-        <label class="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-950 border border-zinc-800 cursor-pointer">
+        <label class="toggle-card">
           <div>
-            <div class="text-sm font-bold text-white">Úzký POV pruh</div>
-            <div class="text-[11px] text-zinc-400">Štěrbina pro rychlé mávání</div>
+            <strong>Obrátit směr</strong>
+            <small>Vlevo ↔ vpravo</small>
           </div>
-          <input id="chk-pov" type="checkbox" class="w-5 h-5 accent-yellow-400 rounded cursor-pointer" />
+          <input id="chk-invert" type="checkbox" />
+        </label>
+
+        <label class="toggle-card">
+          <div>
+            <strong>Vodítka pohybu</strong>
+            <small>Rytmus a okraje</small>
+          </div>
+          <input id="chk-guides" type="checkbox" />
+        </label>
+
+        <label class="toggle-card">
+          <div>
+            <strong>Zář / kontrast</strong>
+            <small>Vypnuto = ostřejší hrany</small>
+          </div>
+          <input id="chk-glow" type="checkbox" checked />
         </label>
       </div>
 
-      <!-- Nastavení šířky štěrbiny při zapnutém POV -->
-      <div id="pov-width-box" class="hidden space-y-2 rounded-2xl bg-zinc-950 border border-zinc-800 p-3.5">
-        <div class="flex justify-between items-center">
-          <label for="pov-slit-slider" class="text-xs font-bold text-zinc-300">Šířka světelné štěrbiny</label>
-          <span id="pov-slit-val" class="text-xs font-mono text-yellow-400">8 %</span>
-        </div>
-        <input id="pov-slit-slider" type="range" min="2" max="30" step="1" value="8" class="w-full" />
-      </div>
-
-      <div class="flex gap-3 pt-1">
-        <button id="btn-panel-recenter" type="button" class="flex-1 py-3 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-sm font-bold text-white transition">
+      <div style="display: flex; gap: 10px;">
+        <button id="btn-drawer-recenter" class="secondary-btn" type="button">
           Vycentrovat střed (0°)
+        </button>
+        <button id="btn-reask-sensors" class="secondary-btn" type="button">
+          Obnovit senzory
         </button>
       </div>
     </div>
@@ -290,149 +773,366 @@
     (function () {
       'use strict';
 
-      // =========================================================================
-      // STAV APLIKACE
-      // =========================================================================
+      /* =====================================================================
+         STAV APLIKACE A FYZIKÁLNÍ FÚZE POHYBU (PŘED OBLIČEJEM I NAD HLAVOU)
+         Problém běžného event.alpha:
+         Když otočíte mobil nahoru nebo nad hlavu (displej míří k obloze / nahoru),
+         Eulerovy úhly alpha/beta/gamma se mohou prudce překlopit nebo ztratit stabilní osu.
+         Řešení:
+         1. Primárně integrujeme úhlovou rychlost kolem skutečné svislé osy světa (world-Z)
+            z rotationRate (gyroskop) promítnutou pomocí gravitačního vektoru z akcelerometru.
+         2. Při přechodu do vodorovné polohy (displej nahoru / nad hlavou) se opíráme
+            o stabilní integraci rotationRate kolem osy kolmé k zemi, čímž osa mávání
+            zůstává plynulá i při mávání nad hlavou.
+         3. K dispozici je okamžitá kalibrace nuly tlačítkem Střed (0°) nebo klepnutím.
+         ===================================================================== */
       const state = {
-        mode: 'idle',            // 'idle' | 'gyro' | 'manual'
-        text: 'JSME TADY!',
+        mode: 'idle',               // 'idle' | 'sensors' | 'demo'
+        text: 'JSEM TADY!',
+        fontWeight: 900,
         color: '#FFE600',
-        sweepAngle: 55,          // Celkový úhel mávnutí ve stupních (55° ≈ 80 cm na délku paže)
-        fontSizeVh: 78,          // Výška textu v % výšky displeje
-        invertDirection: false,  // Obrácení směru posuvu
-        povMode: false,          // Úzký POV pruh uprostřed
-        povSlitPercent: 8,       // Šířka POV štěrbiny v %
+        glowEnabled: true,
+        glowCss: '0 0 14px rgba(255,230,0,0.45)',
+        readabilityMode: 'window',  // 'window' | 'anti-smear' | 'pov'
+        letterSpacingEm: 0.04,
+        stretchScale: 1.0,
+        povSlitPercent: 10,
+        sweepAngle: 55,
+        fontSizeVh: 76,
+        rotate90: false,
+        invertDirection: false,
+        guidesEnabled: false,
 
-        // Sledování úhlu gyroskopu
-        rawYaw: null,            // Aktuální surový úhel natočení kolem svislé osy (0..360°)
-        centerYaw: null,         // Referenční nulový úhel (střed mávání)
-        relativeAngle: 0,        // Aktuální odchylka od středu (-180..+180°)
-        smoothedAngle: 0,        // Vyhlazený úhel pro plynulé 60/120fps vykreslování
-        hasGyroData: false,      // Zda už dorazila první reálná data ze senzoru
-        wakeLock: null           // Reference na Screen Wake Lock
+        // Stav senzorů a horizontálního úhlu mávání (v radiánech a stupních)
+        worldYawRad: 0,             // Aktuální horizontální úhel v radiánech
+        zeroYawRad: 0,              // Zkalibrovaný střed (0°)
+        displayAngleDeg: 0,         // Úhel zobrazení (vyhlazený)
+        targetAngleDeg: 0,          // Cílový úhel zobrazení
+        lastMotionTs: null,         // Časové razítko posledního DeviceMotionEvent
+        hasMotionData: false,
+        hasOrientationData: false,
+        orientationPose: 'čelem',   // 'čelem' | 'nahoru / nad hlavou' | 'šikmo'
+        gravity: { x: 0, y: 0, z: -9.81 },
+        wakeLock: null
       };
 
-      // =========================================================================
-      // DOM ELEMENTY
-      // =========================================================================
       const els = {
         stage: document.getElementById('stage'),
         bannerTrack: document.getElementById('banner-track'),
         povLeft: document.getElementById('pov-left'),
         povRight: document.getElementById('pov-right'),
-        angleCursor: document.getElementById('angle-cursor'),
-        startOverlay: document.getElementById('start-overlay'),
-        httpsWarning: document.getElementById('https-warning'),
-        errorBox: document.getElementById('error-box'),
-        initialText: document.getElementById('initial-text'),
-        btnStartGyro: document.getElementById('btn-start-gyro'),
-        btnStartDemo: document.getElementById('btn-start-demo'),
+        angleThumb: document.getElementById('angle-thumb'),
         btnRecenter: document.getElementById('btn-recenter'),
-        btnPanelRecenter: document.getElementById('btn-panel-recenter'),
-        btnTogglePanel: document.getElementById('btn-toggle-panel'),
-        btnClosePanel: document.getElementById('btn-close-panel'),
-        togglePanelLabel: document.getElementById('toggle-panel-label'),
-        controlPanel: document.getElementById('control-panel'),
-        statusBadge: document.getElementById('status-badge'),
-        sensorTelemetry: document.getElementById('sensor-telemetry'),
-        bannerInput: document.getElementById('banner-input'),
-        colorButtons: document.querySelectorAll('.color-btn'),
+        btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
+        drawerToggleLabel: document.getElementById('drawer-toggle-label'),
+        statusPill: document.getElementById('status-pill'),
+        statusDot: document.getElementById('status-dot'),
+        statusText: document.getElementById('status-text'),
+        startModal: document.getElementById('start-modal'),
+        httpsAlert: document.getElementById('https-alert'),
+        sensorError: document.getElementById('sensor-error'),
+        startText: document.getElementById('start-text'),
+        btnStartSensors: document.getElementById('btn-start-sensors'),
+        btnStartDemo: document.getElementById('btn-start-demo'),
+        settingsDrawer: document.getElementById('settings-drawer'),
+        btnCloseDrawer: document.getElementById('btn-close-drawer'),
+        telemetryReadout: document.getElementById('telemetry-readout'),
+        bannerText: document.getElementById('banner-text'),
+        weightSlider: document.getElementById('weight-slider'),
+        weightVal: document.getElementById('weight-val'),
+        weightPresets: document.querySelectorAll('#weight-presets .chip-btn'),
+        colorPresets: document.querySelectorAll('#color-presets .chip-btn'),
+        readabilityModes: document.querySelectorAll('#readability-modes .chip-btn'),
+        antiSmearPanel: document.getElementById('anti-smear-panel'),
+        povPanel: document.getElementById('pov-panel'),
+        demoControlPanel: document.getElementById('demo-control-panel'),
+        spacingSlider: document.getElementById('spacing-slider'),
+        spacingVal: document.getElementById('spacing-val'),
+        stretchSlider: document.getElementById('stretch-slider'),
+        stretchVal: document.getElementById('stretch-val'),
+        povWidthSlider: document.getElementById('pov-width-slider'),
+        povWidthVal: document.getElementById('pov-width-val'),
         sweepSlider: document.getElementById('sweep-slider'),
-        sweepValue: document.getElementById('sweep-value'),
+        sweepVal: document.getElementById('sweep-val'),
         sizeSlider: document.getElementById('size-slider'),
-        sizeValue: document.getElementById('size-value'),
+        sizeVal: document.getElementById('size-val'),
+        demoAngleSlider: document.getElementById('demo-angle-slider'),
+        demoAngleVal: document.getElementById('demo-angle-val'),
+        chkRotate: document.getElementById('chk-rotate'),
         chkInvert: document.getElementById('chk-invert'),
-        chkPov: document.getElementById('chk-pov'),
-        povWidthBox: document.getElementById('pov-width-box'),
-        povSlitSlider: document.getElementById('pov-slit-slider'),
-        povSlitVal: document.getElementById('pov-slit-val'),
-        manualSimBox: document.getElementById('manual-sim-box'),
-        manualAngleSlider: document.getElementById('manual-angle-slider'),
-        manualAngleVal: document.getElementById('manual-angle-val')
+        chkGuides: document.getElementById('chk-guides'),
+        chkGlow: document.getElementById('chk-glow'),
+        btnDrawerRecenter: document.getElementById('btn-drawer-recenter'),
+        btnReaskSensors: document.getElementById('btn-reask-sensors')
       };
 
-      // =========================================================================
-      // KONTROLA PROSTŘEDÍ (HTTPS na iOS)
-      // =========================================================================
-      function checkEnvironment() {
-        const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-        if (window.isSecureContext === false && !isLocalhost) {
-          els.httpsWarning.classList.remove('hidden');
+      const WEIGHT_LABELS = {
+        300: '300 (Light)',
+        400: '400 (Regular)',
+        500: '500 (Medium)',
+        600: '600 (Semibold)',
+        700: '700 (Bold)',
+        800: '800 (Heavy)',
+        900: '900 (Black)'
+      };
+
+      /* =====================================================================
+         KONTROLA ZABEZPEČENÉHO PROSTŘEDÍ (HTTPS)
+         ===================================================================== */
+      function checkHttpsContext() {
+        const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        if (window.isSecureContext === false && !isLocal) {
+          els.httpsAlert.classList.add('show');
         }
       }
 
-      // =========================================================================
-      // VÝPOČET NEJKRATŠÍHO ÚHLOVÉHO ROZDÍLU (-180° až +180°)
-      // Řeší přechod přes 0° / 360° bez skoku nápisu
-      // =========================================================================
-      function shortestAngleDelta(current, target) {
-        let diff = (current - target + 180) % 360 - 180;
-        if (diff < -180) diff += 360;
-        return diff;
+      /* =====================================================================
+         AKTUALIZACE VZHLEDU TEXTU, TUČNOSTI A REŽIMŮ ČITELNOSTI
+         ===================================================================== */
+      function setText(val) {
+        const clean = val.length > 0 ? val : ' ';
+        state.text = clean;
+        els.bannerTrack.textContent = clean;
+        if (els.bannerText.value !== val) els.bannerText.value = val;
+        if (els.startText.value !== val) els.startText.value = val;
       }
 
-      // =========================================================================
-      // ZÍSKÁNÍ KOMPASOVÉHO / GYROSKOPICKÉHO ÚHLU NATOČENÍ (YAW)
-      // Zohledňuje držení iPhonu na výšku (portrait) i na šířku (landscape)
-      // =========================================================================
-      function extractHorizontalYaw(event) {
-        // Na iOS Safari je webkitCompassHeading nejspolehlivější pro vodorovný pohyb,
-        // ale při rychlém mávání má alpha z gyroskopu nižší zpoždění.
-        // Použijeme alpha s kompenzací orientace obrazovky.
-        if (typeof event.alpha !== 'number') return null;
+      function setFontWeight(weight) {
+        const w = Math.max(300, Math.min(900, Number(weight) || 900));
+        state.fontWeight = w;
+        document.documentElement.style.setProperty('--banner-weight', String(w));
+        els.weightSlider.value = String(w);
+        els.weightVal.textContent = WEIGHT_LABELS[w] || String(w);
 
-        let alpha = event.alpha; // 0..360 stupňů proti směru hodinových ručiček
-        const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
-          ? window.screen.orientation.angle
-          : (typeof window.orientation === 'number' ? window.orientation : 0);
-
-        // Korekce podle natočení displeje (na šířku / na výšku)
-        let adjusted = (alpha - screenAngle) % 360;
-        if (adjusted < 0) adjusted += 360;
-        return adjusted;
+        els.weightPresets.forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.weight) === w);
+        });
       }
 
-      function handleDeviceOrientation(event) {
-        const yaw = extractHorizontalYaw(event);
-        if (yaw === null) return;
+      function setColor(hex, glow) {
+        state.color = hex;
+        state.glowCss = glow || 'none';
+        document.documentElement.style.setProperty('--banner-color', hex);
+        applyGlow();
 
-        state.rawYaw = yaw;
-        state.hasGyroData = true;
+        els.colorPresets.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.color === hex);
+        });
+      }
 
-        if (state.centerYaw === null) {
-          state.centerYaw = yaw;
+      function applyGlow() {
+        document.documentElement.style.setProperty(
+          '--banner-glow',
+          state.glowEnabled ? state.glowCss : 'none'
+        );
+      }
+
+      function setReadabilityMode(mode) {
+        state.readabilityMode = mode;
+
+        els.readabilityModes.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === mode);
+        });
+
+        els.antiSmearPanel.classList.toggle('open', mode === 'anti-smear');
+        els.povPanel.classList.toggle('open', mode === 'pov');
+
+        if (mode === 'pov') {
+          const half = (100 - state.povSlitPercent) / 2;
+          els.povLeft.style.width = half + '%';
+          els.povRight.style.width = half + '%';
+        } else {
+          els.povLeft.style.width = '0%';
+          els.povRight.style.width = '0%';
         }
 
-        // Rozdíl od vycentrovaného středu (-180..+180)
-        // Kladný úhel = ruka jde doleva, záporný = ruka jde doprava
-        state.relativeAngle = shortestAngleDelta(yaw, state.centerYaw);
+        if (mode === 'anti-smear') {
+          document.documentElement.style.setProperty('--banner-tracking', state.letterSpacingEm + 'em');
+          document.documentElement.style.setProperty('--banner-stretch', String(state.stretchScale));
+        } else {
+          document.documentElement.style.setProperty('--banner-tracking', '0em');
+          document.documentElement.style.setProperty('--banner-stretch', '1');
+        }
       }
 
-      // =========================================================================
-      // VYCENTROVÁNÍ STŘEDU (0°)
-      // =========================================================================
-      function recenterBanner() {
-        if (state.mode === 'gyro' && state.rawYaw !== null) {
-          state.centerYaw = state.rawYaw;
-          state.relativeAngle = 0;
-          state.smoothedAngle = 0;
-        } else if (state.mode === 'manual') {
-          state.relativeAngle = 0;
-          state.smoothedAngle = 0;
-          els.manualAngleSlider.value = '0';
-          els.manualAngleVal.textContent = '0°';
+      function updateSweepLabel() {
+        const cm = Math.round(2 * 82 * Math.sin((state.sweepAngle / 2) * (Math.PI / 180)));
+        els.sweepVal.textContent = `${state.sweepAngle}° (~${cm} cm)`;
+      }
+
+      function updateStatus(label, kind) {
+        els.statusText.textContent = label;
+        els.statusPill.classList.add('visible');
+        els.statusDot.className = 'status-dot' + (kind ? ' ' + kind : '');
+      }
+
+      /* =====================================================================
+         KALIBRACE STŘEDU (0°) — FUNGUJE V JAKÉMKOLIV NÁKLONU / NAD HLAVOU
+         ===================================================================== */
+      function recalibrateCenter() {
+        if (state.mode === 'sensors') {
+          state.zeroYawRad = state.worldYawRad;
+          state.targetAngleDeg = 0;
+          state.displayAngleDeg = 0;
+        } else if (state.mode === 'demo') {
+          state.targetAngleDeg = 0;
+          state.displayAngleDeg = 0;
+          els.demoAngleSlider.value = '0';
+          els.demoAngleVal.textContent = '0.0°';
         }
 
-        // Krátká vizuální odezva tlačítka
-        els.btnRecenter.classList.add('ring-2', 'ring-yellow-400');
+        els.btnRecenter.style.background = 'rgba(250, 204, 21, 0.25)';
         setTimeout(() => {
-          els.btnRecenter.classList.remove('ring-2', 'ring-yellow-400');
-        }, 220);
+          els.btnRecenter.style.background = '';
+        }, 180);
       }
 
-      // =========================================================================
-      // SCREEN WAKE LOCK (ABY DISPLEJ NEZHASL PŘI DRŽENÍ V DAVU)
-      // =========================================================================
+      /* =====================================================================
+         ZPRACOVÁNÍ POHYBOVÝCH SENZORŮ (DeviceMotionEvent + DeviceOrientationEvent)
+         ===================================================================== */
+      function handleDeviceMotion(event) {
+        if (state.mode !== 'sensors') return;
+
+        const now = performance.now();
+        if (state.lastMotionTs === null) {
+          state.lastMotionTs = now;
+          return;
+        }
+
+        const dt = Math.min(0.05, Math.max(0.001, (now - state.lastMotionTs) / 1000));
+        state.lastMotionTs = now;
+
+        // Odhad směru gravitace v souřadnicích zařízení (včetně gravitační složky)
+        const accInc = event.accelerationIncludingGravity;
+        if (accInc && typeof accInc.x === 'number' && typeof accInc.y === 'number' && typeof accInc.z === 'number') {
+          const alphaG = 0.22;
+          state.gravity.x += (accInc.x - state.gravity.x) * alphaG;
+          state.gravity.y += (accInc.y - state.gravity.y) * alphaG;
+          state.gravity.z += (accInc.z - state.gravity.z) * alphaG;
+
+          const norm = Math.hypot(state.gravity.x, state.gravity.y, state.gravity.z);
+          if (norm > 1.0) {
+            const gx = state.gravity.x / norm;
+            const gy = state.gravity.y / norm;
+            const gz = state.gravity.z / norm;
+
+            // Určení polohy telefonu (před obličejem vs. otočený nahoru / nad hlavou)
+            if (Math.abs(gz) > 0.72) {
+              state.orientationPose = gz < 0 ? 'nahoru / nad hlavou' : 'displej dolů';
+            } else if (Math.abs(gy) > 0.72) {
+              state.orientationPose = 'svisle / před obličejem';
+            } else {
+              state.orientationPose = 'šikmo';
+            }
+
+            // Úhlová rychlost v rad/s (iOS DeviceMotionEvent.rotationRate vrací deg/s)
+            const rot = event.rotationRate;
+            if (rot && typeof rot.alpha === 'number' && typeof rot.beta === 'number' && typeof rot.gamma === 'number') {
+              state.hasMotionData = true;
+              const deg2rad = Math.PI / 180;
+              const wx = rot.beta * deg2rad;
+              const wy = rot.gamma * deg2rad;
+              const wz = rot.alpha * deg2rad;
+
+              // Skalární součin vektoru úhlové rychlosti s jednotkovým vektorem gravitace
+              // dává čistou rotaci kolem svislé osy (světové Z), ať je mobil před obličejem
+              // nebo otočený vodorovně nad hlavou.
+              const worldYawRate = -(wx * gx + wy * gy + wz * gz);
+
+              // Malý práh pro potlačení šumu v klidu
+              if (Math.abs(worldYawRate) > 0.008) {
+                state.worldYawRad += worldYawRate * dt;
+              }
+
+              const relDeg = ((state.worldYawRad - state.zeroYawRad) * 180) / Math.PI;
+              state.targetAngleDeg = relDeg;
+            }
+          }
+        }
+      }
+
+      // Záložní / doplňkový listener pro DeviceOrientationEvent (pokud by motion nebyl k dispozici)
+      function handleDeviceOrientation(event) {
+        if (state.mode !== 'sensors') return;
+        if (typeof event.alpha === 'number') {
+          state.hasOrientationData = true;
+        }
+      }
+
+      /* =====================================================================
+         SPUŠTĚNÍ SENZORŮ V iOS SAFARI (VYŽADUJE INTERAKCI UŽIVATELE)
+         ===================================================================== */
+      async function enableSensorsMode() {
+        setText(els.startText.value || 'JSEM TADY!');
+        els.sensorError.classList.remove('show');
+        els.sensorError.textContent = '';
+
+        try {
+          if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+            const motionPerm = await DeviceMotionEvent.requestPermission();
+            if (motionPerm !== 'granted') {
+              els.sensorError.textContent = 'Přístup k pohybovým senzorům nebyl povolen. Zavřete list v Safari, otevřete stránku znovu a při výzvě zvolte Povolit.';
+              els.sensorError.classList.add('show');
+              return;
+            }
+          }
+
+          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            try {
+              await DeviceOrientationEvent.requestPermission();
+            } catch (_) {
+              // Ignorujeme, DeviceMotionEvent s gravitací je primární
+            }
+          }
+
+          window.removeEventListener('devicemotion', handleDeviceMotion, true);
+          window.removeEventListener('deviceorientation', handleDeviceOrientation, true);
+
+          window.addEventListener('devicemotion', handleDeviceMotion, true);
+          window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+
+          state.mode = 'sensors';
+          state.lastMotionTs = performance.now();
+          state.worldYawRad = 0;
+          state.zeroYawRad = 0;
+          state.targetAngleDeg = 0;
+          state.displayAngleDeg = 0;
+
+          els.startModal.classList.add('hidden');
+          els.demoControlPanel.classList.remove('open');
+          updateStatus('Gyroskop aktivní', '');
+          requestWakeLock();
+
+          setTimeout(() => {
+            if (state.mode === 'sensors' && !state.hasMotionData && !state.hasOrientationData) {
+              updateStatus('Bez dat ze senzorů', 'warn');
+              els.demoControlPanel.classList.add('open');
+            }
+          }, 1300);
+
+        } catch (err) {
+          els.sensorError.textContent = 'Nepodařilo se aktivovat senzory (' + (err && err.message ? err.message : 'chyba') + '). Ověřte HTTPS a zkuste stránku otevřít v novém listu Safari.';
+          els.sensorError.classList.add('show');
+        }
+      }
+
+      function enableDemoMode() {
+        setText(els.startText.value || 'JSEM TADY!');
+        state.mode = 'demo';
+        state.targetAngleDeg = 0;
+        state.displayAngleDeg = 0;
+        els.demoAngleSlider.value = '0';
+        els.demoAngleVal.textContent = '0.0°';
+
+        els.startModal.classList.add('hidden');
+        els.demoControlPanel.classList.add('open');
+        updateStatus('Demo režim', 'demo');
+        requestWakeLock();
+      }
+
+      /* =====================================================================
+         SCREEN WAKE LOCK (ABY DISPLEJ NEZHASL PŘI DRŽENÍ NAD HLAVOU)
+         ===================================================================== */
       async function requestWakeLock() {
         try {
           if ('wakeLock' in navigator && !state.wakeLock) {
@@ -441,225 +1141,137 @@
               state.wakeLock = null;
             });
           }
-        } catch (err) {
-          // Na starších verzích iOS může selhat bez dopadu na funkčnost
+        } catch (_) {
+          // Ignorujeme, pokud prohlížeč nepodporuje
         }
       }
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && state.mode !== 'idle') {
           requestWakeLock();
+          state.lastMotionTs = performance.now();
         }
       });
 
-      // =========================================================================
-      // SPUŠTĚNÍ GYROSKOPU (iOS SAFARI PERMISSION FLOW)
-      // =========================================================================
-      async function startGyroscopeMode() {
-        syncText(els.initialText.value || 'JSME TADY!');
-        els.errorBox.classList.add('hidden');
+      /* =====================================================================
+         HLAVNÍ VYKRESLOVACÍ SMYČKA (60 / 120 FPS)
+         ===================================================================== */
+      function frameLoop() {
+        // Plynulé vyhlazení úhlu bez znatelného zpoždění
+        const lerpFactor = state.readabilityMode === 'anti-smear' ? 0.28 : 0.36;
+        state.displayAngleDeg += (state.targetAngleDeg - state.displayAngleDeg) * lerpFactor;
 
-        try {
-          // iOS 13+ vyžaduje explicitní volání requestPermission() přímo v události kliknutí
-          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-            const permission = await DeviceOrientationEvent.requestPermission();
-            if (permission !== 'granted') {
-              showStartError('Přístup k pohybovým senzorům byl zamítnut. Povolte „Pohyb a orientaci“ v Nastavení Safari nebo použijte režim bez gyroskopu.');
-              return;
-            }
-          }
-
-          if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-            try {
-              await DeviceMotionEvent.requestPermission();
-            } catch (_) {
-              // Ignorujeme, hlavní je DeviceOrientationEvent
-            }
-          }
-
-          window.addEventListener('deviceorientation', handleDeviceOrientation, true);
-          state.mode = 'gyro';
-          state.centerYaw = null;
-          state.hasGyroData = false;
-
-          els.startOverlay.classList.add('hidden');
-          els.statusBadge.textContent = 'Gyroskop aktivní';
-          els.statusBadge.classList.remove('hidden');
-          requestWakeLock();
-
-          // Kontrola po 1.2s, zda zařízení skutečně posílá data (např. na desktopu neposílá)
-          setTimeout(() => {
-            if (state.mode === 'gyro' && !state.hasGyroData) {
-              els.statusBadge.textContent = 'Senzor nenalezen (zkuste demo)';
-              toggleControlPanel(true);
-              els.manualSimBox.classList.remove('hidden');
-            }
-          }, 1200);
-
-        } catch (error) {
-          showStartError('Nepodařilo se spustit gyroskop (' + (error && error.message ? error.message : 'neznámá chyba') + '). Ujistěte se, že jste na HTTPS, nebo spusťte demo režim.');
-        }
-      }
-
-      function startManualDemoMode() {
-        syncText(els.initialText.value || 'JSME TADY!');
-        state.mode = 'manual';
-        state.relativeAngle = 0;
-        state.smoothedAngle = 0;
-
-        els.startOverlay.classList.add('hidden');
-        els.manualSimBox.classList.remove('hidden');
-        els.statusBadge.textContent = 'Demo režim (posuvník / myš)';
-        els.statusBadge.classList.remove('hidden');
-        toggleControlPanel(true);
-        requestWakeLock();
-      }
-
-      function showStartError(msg) {
-        els.errorBox.textContent = msg;
-        els.errorBox.classList.remove('hidden');
-      }
-
-      // =========================================================================
-      // AKTUALIZACE TEXTU A VZHLEDU
-      // =========================================================================
-      function syncText(newText) {
-        const cleanText = newText.length > 0 ? newText : ' ';
-        state.text = cleanText;
-        els.bannerTrack.textContent = cleanText;
-        if (els.bannerInput.value !== newText) els.bannerInput.value = newText;
-        if (els.initialText.value !== newText) els.initialText.value = newText;
-      }
-
-      function updateFontSize() {
-        els.bannerTrack.style.fontSize = state.fontSizeVh + 'vh';
-        els.sizeValue.textContent = state.fontSizeVh + ' %';
-      }
-
-      function updateSweepLabel() {
-        // Orientační přepočet úhlu na šířku oblouku při délce paže ~75-80 cm
-        const approxCm = Math.round(2 * 82 * Math.sin((state.sweepAngle / 2) * (Math.PI / 180)));
-        els.sweepValue.textContent = `${state.sweepAngle}° (~${approxCm} cm)`;
-      }
-
-      function updatePovCurtains() {
-        if (!state.povMode) {
-          els.povLeft.style.width = '0%';
-          els.povRight.style.width = '0%';
-          els.povWidthBox.classList.add('hidden');
-          return;
-        }
-        els.povWidthBox.classList.remove('hidden');
-        const sideWidth = (100 - state.povSlitPercent) / 2;
-        els.povLeft.style.width = sideWidth + '%';
-        els.povRight.style.width = sideWidth + '%';
-        els.povSlitVal.textContent = state.povSlitPercent + ' %';
-      }
-
-      function toggleControlPanel(forceState) {
-        const shouldOpen = typeof forceState === 'boolean'
-          ? forceState
-          : els.controlPanel.classList.contains('hidden');
-
-        if (shouldOpen) {
-          els.controlPanel.classList.remove('hidden');
-          els.togglePanelLabel.textContent = 'Zavřít';
-        } else {
-          els.controlPanel.classList.add('hidden');
-          els.togglePanelLabel.textContent = 'Nastavení';
-        }
-      }
-
-      // =========================================================================
-      // HLAVNÍ ANIMAČNÍ SMYČKA (60 / 120 FPS)
-      // Mapuje úhel mávání ruky na vodorovnou pozici nápisu
-      // =========================================================================
-      function renderLoop() {
-        // Jemné vyhlazení pro eliminaci mikro-chvění ruky
-        const smoothing = 0.35;
-        state.smoothedAngle += (state.relativeAngle - state.smoothedAngle) * smoothing;
-
-        // Normalizovaná pozice v rámci zvoleného úhlu rozmachu (-1.0 až +1.0)
         const halfSweep = Math.max(5, state.sweepAngle / 2);
-        let progress = state.smoothedAngle / halfSweep;
+        let normPos = state.displayAngleDeg / halfSweep;
+        normPos = Math.max(-1.25, Math.min(1.25, normPos));
 
-        // Oříznutí na okrajích rozmachu s malou rezervou
-        progress = Math.max(-1.15, Math.min(1.15, progress));
+        const dirSign = state.invertDirection ? -1 : 1;
+        const effectivePos = normPos * dirSign;
 
-        // Směr pohybu: když ruka jede doprava (relativeAngle klesá),
-        // posouváme text doleva, aby nápis „stál“ na místě v prostoru.
-        const directionSign = state.invertDirection ? -1 : 1;
-        const effectiveProgress = progress * directionSign;
+        const textWidth = els.bannerTrack.offsetWidth || window.innerWidth;
+        const viewWidth = window.innerWidth;
+        const maxOffsetPx = Math.max(viewWidth * 0.55, (textWidth - viewWidth * 0.2) / 2);
+        const offsetX = effectivePos * maxOffsetPx;
 
-        // Výpočet maximálního posunu podle skutečné šířky textu a displeje
-        const textWidth = els.bannerTrack.offsetWidth;
-        const viewportWidth = window.innerWidth;
-        const maxTravelPx = Math.max(viewportWidth * 0.6, (textWidth - viewportWidth * 0.25) / 2);
+        const rotDeg = state.rotate90 ? 90 : 0;
+        const scaleX = state.readabilityMode === 'anti-smear' ? state.stretchScale : 1;
 
-        const translateX = effectiveProgress * maxTravelPx;
-        els.bannerTrack.style.transform = `translate3d(calc(-50% + ${translateX.toFixed(1)}px), -50%, 0)`;
+        els.bannerTrack.style.transform =
+          `translate3d(calc(-50% + ${offsetX.toFixed(1)}px), -50%, 0) rotate(${rotDeg}deg) scaleX(${scaleX})`;
 
-        // Aktualizace spodního indikátoru pozice (0 % až 100 %)
-        const clampedCursor = Math.max(-1, Math.min(1, -effectiveProgress));
-        const cursorPercent = 50 + clampedCursor * 46;
-        els.angleCursor.style.left = cursorPercent.toFixed(1) + '%';
+        // Aktualizace spodního indikátoru úhlu
+        const thumbClamped = Math.max(-1, Math.min(1, -effectivePos));
+        const thumbLeftPct = 50 + thumbClamped * 46;
+        els.angleThumb.style.left = thumbLeftPct.toFixed(1) + '%';
 
-        // Telemetrie v panelu (jen když je panel otevřený)
-        if (!els.controlPanel.classList.contains('hidden')) {
-          const modeName = state.mode === 'gyro' ? 'Gyroskop' : (state.mode === 'manual' ? 'Demo' : 'Neaktivní');
-          els.sensorTelemetry.textContent = `Úhel: ${state.smoothedAngle.toFixed(1)}° / ±${halfSweep}° | Režim: ${modeName}`;
+        // Aktualizace telemetrie, když je otevřený panel nastavení
+        if (els.settingsDrawer.classList.contains('open')) {
+          const modeLabel = state.mode === 'sensors' ? 'Senzory' : (state.mode === 'demo' ? 'Demo' : 'Čeká');
+          els.telemetryReadout.textContent =
+            `Úhel: ${state.displayAngleDeg.toFixed(1)}° / ±${halfSweep}° | Poloha: ${state.orientationPose} | ${modeLabel}`;
         }
 
-        requestAnimationFrame(renderLoop);
+        requestAnimationFrame(frameLoop);
       }
 
-      // =========================================================================
-      // UDÁLOSTI OVLÁDACÍCH PRVKŮ
-      // =========================================================================
-      els.btnStartGyro.addEventListener('click', startGyroscopeMode);
-      els.btnStartDemo.addEventListener('click', startManualDemoMode);
+      /* =====================================================================
+         PŘIPOJENÍ OVLÁDACÍCH PRVKŮ
+         ===================================================================== */
+      els.btnStartSensors.addEventListener('click', enableSensorsMode);
+      els.btnStartDemo.addEventListener('click', enableDemoMode);
 
       els.btnRecenter.addEventListener('click', (e) => {
         e.stopPropagation();
-        recenterBanner();
+        recalibrateCenter();
       });
 
-      els.btnPanelRecenter.addEventListener('click', recenterBanner);
+      els.btnDrawerRecenter.addEventListener('click', recalibrateCenter);
 
-      // Klepnutí kamkoliv na plochu s nápisem také vycentruje střed
+      els.btnReaskSensors.addEventListener('click', () => {
+        els.startModal.classList.remove('hidden');
+      });
+
+      els.btnToggleDrawer.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = els.settingsDrawer.classList.toggle('open');
+        els.drawerToggleLabel.textContent = isOpen ? 'Zavřít' : 'Nastavení';
+      });
+
+      els.btnCloseDrawer.addEventListener('click', () => {
+        els.settingsDrawer.classList.remove('open');
+        els.drawerToggleLabel.textContent = 'Nastavení';
+      });
+
+      // Klepnutím na plochu s nápisem se vycentruje střed 0° (nebo zavře otevřený panel)
       els.stage.addEventListener('click', () => {
-        if (!els.controlPanel.classList.contains('hidden')) {
-          toggleControlPanel(false);
+        if (els.settingsDrawer.classList.contains('open')) {
+          els.settingsDrawer.classList.remove('open');
+          els.drawerToggleLabel.textContent = 'Nastavení';
         } else {
-          recenterBanner();
+          recalibrateCenter();
         }
       });
 
-      els.btnTogglePanel.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleControlPanel();
+      els.startText.addEventListener('input', (e) => setText(e.target.value));
+      els.bannerText.addEventListener('input', (e) => setText(e.target.value));
+
+      els.weightSlider.addEventListener('input', (e) => setFontWeight(e.target.value));
+      els.weightPresets.forEach((btn) => {
+        btn.addEventListener('click', () => setFontWeight(btn.dataset.weight));
       });
 
-      els.btnClosePanel.addEventListener('click', () => toggleControlPanel(false));
+      els.colorPresets.forEach((btn) => {
+        btn.addEventListener('click', () => setColor(btn.dataset.color, btn.dataset.glow));
+      });
 
-      els.bannerInput.addEventListener('input', (e) => syncText(e.target.value));
-      els.initialText.addEventListener('input', (e) => syncText(e.target.value));
+      els.readabilityModes.forEach((btn) => {
+        btn.addEventListener('click', () => setReadabilityMode(btn.dataset.mode));
+      });
 
-      // Výběr barvy textu
-      els.colorButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const selectedColor = btn.getAttribute('data-color');
-          state.color = selectedColor;
-          els.bannerTrack.style.color = selectedColor;
+      els.spacingSlider.addEventListener('input', (e) => {
+        const emVal = Number(e.target.value) / 100;
+        state.letterSpacingEm = emVal;
+        els.spacingVal.textContent = (emVal >= 0 ? '+' : '') + emVal.toFixed(2) + ' em';
+        if (state.readabilityMode === 'anti-smear') {
+          document.documentElement.style.setProperty('--banner-tracking', emVal + 'em');
+        }
+      });
 
-          els.colorButtons.forEach((b) => {
-            b.classList.remove('border-2', 'border-yellow-400', 'border-white', 'border-[#00FF41]', 'border-[#FF2A2A]');
-            b.classList.add('border', 'border-zinc-700');
-          });
-          btn.classList.remove('border', 'border-zinc-700');
-          btn.classList.add('border-2');
-          btn.style.borderColor = selectedColor;
-        });
+      els.stretchSlider.addEventListener('input', (e) => {
+        const scaleVal = Number(e.target.value) / 100;
+        state.stretchScale = scaleVal;
+        els.stretchVal.textContent = scaleVal.toFixed(2) + '×';
+        if (state.readabilityMode === 'anti-smear') {
+          document.documentElement.style.setProperty('--banner-stretch', String(scaleVal));
+        }
+      });
+
+      els.povWidthSlider.addEventListener('input', (e) => {
+        state.povSlitPercent = Number(e.target.value);
+        els.povWidthVal.textContent = state.povSlitPercent + ' %';
+        if (state.readabilityMode === 'pov') {
+          setReadabilityMode('pov');
+        }
       });
 
       els.sweepSlider.addEventListener('input', (e) => {
@@ -669,45 +1281,51 @@
 
       els.sizeSlider.addEventListener('input', (e) => {
         state.fontSizeVh = Number(e.target.value);
-        updateFontSize();
+        document.documentElement.style.setProperty('--banner-size', state.fontSizeVh + 'vh');
+        els.sizeVal.textContent = state.fontSizeVh + ' %';
+      });
+
+      els.demoAngleSlider.addEventListener('input', (e) => {
+        const deg = Number(e.target.value);
+        state.targetAngleDeg = deg;
+        els.demoAngleVal.textContent = deg.toFixed(1) + '°';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (state.mode !== 'demo') return;
+        const norm = (e.clientX / window.innerWidth) * 2 - 1;
+        const deg = norm * (state.sweepAngle / 2);
+        state.targetAngleDeg = deg;
+        els.demoAngleSlider.value = deg.toFixed(1);
+        els.demoAngleVal.textContent = deg.toFixed(1) + '°';
+      });
+
+      els.chkRotate.addEventListener('change', (e) => {
+        state.rotate90 = e.target.checked;
+        document.body.classList.toggle('rotate-cw', state.rotate90);
       });
 
       els.chkInvert.addEventListener('change', (e) => {
         state.invertDirection = e.target.checked;
       });
 
-      els.chkPov.addEventListener('change', (e) => {
-        state.povMode = e.target.checked;
-        updatePovCurtains();
+      els.chkGuides.addEventListener('change', (e) => {
+        state.guidesEnabled = e.target.checked;
+        document.body.classList.toggle('guides-on', state.guidesEnabled);
       });
 
-      els.povSlitSlider.addEventListener('input', (e) => {
-        state.povSlitPercent = Number(e.target.value);
-        updatePovCurtains();
+      els.chkGlow.addEventListener('change', (e) => {
+        state.glowEnabled = e.target.checked;
+        applyGlow();
       });
 
-      // Ovládání v demo režimu (posuvník + pohyb myši na desktopu)
-      els.manualAngleSlider.addEventListener('input', (e) => {
-        const val = Number(e.target.value);
-        state.relativeAngle = -val;
-        els.manualAngleVal.textContent = `${val}°`;
-      });
-
-      window.addEventListener('mousemove', (e) => {
-        if (state.mode !== 'manual') return;
-        const norm = (e.clientX / window.innerWidth) * 2 - 1; // -1..+1
-        const simulatedDeg = norm * (state.sweepAngle / 2);
-        state.relativeAngle = -simulatedDeg;
-        els.manualAngleSlider.value = simulatedDeg.toFixed(1);
-        els.manualAngleVal.textContent = `${simulatedDeg.toFixed(0)}°`;
-      });
-
-      // Inicializace výchozích hodnot a spuštění smyčky
-      checkEnvironment();
-      updateFontSize();
+      // Počáteční nastavení a spuštění smyčky
+      checkHttpsContext();
+      setFontWeight(900);
+      setColor('#FFE600', '0 0 14px rgba(255,230,0,0.45)');
+      setReadabilityMode('window');
       updateSweepLabel();
-      updatePovCurtains();
-      requestAnimationFrame(renderLoop);
+      requestAnimationFrame(frameLoop);
     })();
   </script>
 </body>
