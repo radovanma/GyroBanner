@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>GyroBanner v3 — Vyblikávání a světelný nápis</title>
+  <title>GyroBanner v4 — Autokalibrace mávání &amp; Strobo POV</title>
   <style>
     /* =======================================================================
        ZÁKLADNÍ VZHLED A BEZPEČNÉ ROZLOŽENÍ PRO iOS SAFARI (100dvh + SAFE AREA)
@@ -47,6 +47,8 @@
       --banner-size: 76vh;
       --banner-size-dvh: 76dvh;
       --banner-weight: 900;
+      --banner-spacing: 0.04em;
+      --banner-scale-x: 1;
       --banner-glow: none;
     }
 
@@ -72,10 +74,11 @@
       font-size: var(--banner-size);
       font-size: var(--banner-size-dvh);
       font-weight: var(--banner-weight);
+      letter-spacing: var(--banner-spacing);
       line-height: 0.92;
       text-shadow: var(--banner-glow);
       transform-origin: center center;
-      transform: translate3d(-50%, -50%, 0);
+      transform: translate3d(-50%, -50%, 0) scaleX(var(--banner-scale-x));
       will-change: transform;
       pointer-events: none;
       padding: 0 14vw;
@@ -97,7 +100,7 @@
       font-weight: var(--banner-weight);
       line-height: 0.9;
       text-shadow: var(--banner-glow);
-      transform: translate3d(-50%, -50%, 0);
+      transform: translate3d(-50%, -50%, 0) scaleX(var(--banner-scale-x));
       pointer-events: none;
       font-synthesis-weight: none;
       -webkit-font-smoothing: antialiased;
@@ -134,7 +137,114 @@
       opacity: 1;
     }
 
-    /* Ukazatel středu a aktuálního úhlu na spodním okraji */
+    /* Překryvný průvodce autokalibrací (1/3, 2/3, 3/3 kmitů) */
+    #calibration-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: calc(74px + var(--safe-top)) 20px calc(44px + var(--safe-bottom));
+      background: radial-gradient(circle at center, rgba(24, 24, 29, 0.94) 0%, rgba(0, 0, 0, 0.97) 100%);
+      pointer-events: none;
+    }
+
+    #calibration-overlay.active {
+      display: flex;
+    }
+
+    .cal-box {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 26px;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      background: rgba(18, 18, 22, 0.96);
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+    }
+
+    .cal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid rgba(250, 204, 21, 0.4);
+      color: #fde047;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .cal-title {
+      margin: 12px 0 6px;
+      font-size: 22px;
+      font-weight: 900;
+      line-height: 1.25;
+    }
+
+    .cal-sub {
+      margin: 0 0 16px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #a1a1aa;
+    }
+
+    .cal-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .cal-step-pill {
+      padding: 10px 6px;
+      border-radius: 14px;
+      background: #09090b;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #71717a;
+      font-size: 13px;
+      font-weight: 800;
+      transition: all 0.15s ease;
+    }
+
+    .cal-step-pill.done {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #4ade80;
+    }
+
+    .cal-step-pill.current {
+      background: rgba(250, 204, 21, 0.18);
+      border-color: #facc15;
+      color: #fde047;
+      transform: scale(1.03);
+    }
+
+    .cal-live-meter {
+      height: 10px;
+      border-radius: 999px;
+      background: #27272a;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .cal-live-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 18px;
+      border-radius: 999px;
+      background: #facc15;
+      transform: translateX(-50%);
+    }
+
+    /* Ukazatel kalibrované trasy (0 % až 100 % mezi levým a pravým obratem) */
     #angle-bar {
       position: fixed;
       left: 16px;
@@ -153,7 +263,7 @@
       left: 50%;
       width: 2px;
       transform: translateX(-50%);
-      background: #a1a1aa;
+      background: #71717a;
       border-radius: 2px;
     }
     #angle-thumb {
@@ -189,12 +299,12 @@
       justify-content: center;
       gap: 7px;
       min-height: 44px;
-      padding: 10px 16px;
+      padding: 10px 14px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.16);
       background: rgba(24, 24, 27, 0.88);
       color: #ffffff;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
       backdrop-filter: blur(12px);
@@ -218,15 +328,16 @@
       align-items: center;
       gap: 6px;
       min-height: 36px;
-      padding: 6px 12px;
+      padding: 6px 11px;
       border-radius: 999px;
       background: rgba(24, 24, 27, 0.78);
       border: 1px solid rgba(255, 255, 255, 0.12);
       color: #d4d4d8;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 11px;
+      font-weight: 700;
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
+      white-space: nowrap;
     }
 
     #status-pill.visible {
@@ -335,7 +446,7 @@
       padding: 12px 14px;
       margin: -4px -4px 4px -4px;
       border-radius: 18px;
-      background: rgba(24, 24, 29, 0.96);
+      background: rgba(24, 24, 29, 0.97);
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
     }
@@ -590,7 +701,7 @@
 </head>
 <body>
 
-  <!-- HLAVNÍ PLOCHA NÁPISU (klepnutím kamkoliv se vycentruje střed 0°, i když displej zrovna zhasl mezi záblesky) -->
+  <!-- HLAVNÍ PLOCHA NÁPISU (podržením prstu na 0.5 s spustí novou autokalibraci) -->
   <main id="stage" aria-label="Světelný nápis">
     <!-- Plynulý banner pro režim Scroll a Úzký POV -->
     <div id="banner-track">JSEM TADY!</div>
@@ -605,7 +716,26 @@
     <div id="pov-left" class="pov-curtain"></div>
     <div id="pov-right" class="pov-curtain"></div>
 
-    <!-- Spodní ukazatel aktuálního horizontálního úhlu mávání -->
+    <!-- Průvodce autokalibrací (1/3, 2/3, 3/3 kmitů) -->
+    <div id="calibration-overlay" aria-live="polite">
+      <div class="cal-box">
+        <div class="cal-badge">Autokalibrace trasy</div>
+        <h2 id="cal-heading" class="cal-title">Mávněte 3× ze strany na stranu</h2>
+        <p id="cal-desc" class="cal-sub">
+          Zvedněte iPhone do polohy, ve které budete mávat (před sebou nebo nad hlavou), a udělejte 3 plynulé kmity tam a zpět.
+        </p>
+        <div class="cal-steps">
+          <div id="cal-step-1" class="cal-step-pill current">1 / 3</div>
+          <div id="cal-step-2" class="cal-step-pill">2 / 3</div>
+          <div id="cal-step-3" class="cal-step-pill">3 / 3</div>
+        </div>
+        <div class="cal-live-meter">
+          <div id="cal-live-fill" class="cal-live-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Spodní ukazatel kalibrované trasy (0 % až 100 % mezi obraty) -->
     <div id="angle-bar" aria-hidden="true">
       <div id="angle-center-mark"></div>
       <div id="angle-thumb"></div>
@@ -614,9 +744,9 @@
 
   <!-- HORNÍ OVLÁDACÍ LIŠTA PRO JEDNU RUKU -->
   <header id="top-bar">
-    <button id="btn-recenter" class="pill-btn accent" type="button" title="Vycentrovat střed (0°)">
-      <span>◎</span>
-      <span>Střed (0°)</span>
+    <button id="btn-recalibrate" class="pill-btn accent" type="button" title="Spustit novou autokalibraci 3 mávnutí">
+      <span>↻</span>
+      <span>Nová kalibrace</span>
     </button>
 
     <div id="status-pill">
@@ -633,9 +763,9 @@
   <!-- ÚVODNÍ MODÁLNÍ OKNO PRO POVOLENÍ SENZORŮ V iOS SAFARI -->
   <section id="start-modal" role="dialog" aria-modal="true" aria-labelledby="start-title">
     <div class="modal-card">
-      <h1 id="start-title" class="modal-title">GyroBanner v3</h1>
+      <h1 id="start-title" class="modal-title">GyroBanner v4</h1>
       <p class="modal-desc">
-        Vyblikávání jednotlivých písmen ostrými záblesky bez rozmazání při mávání rukou (před obličejem i nad hlavou), nebo klasický plynulý scroll.
+        Automaticky změří rozsah <strong>3 mávnutí rukou</strong> (před obličejem i nad hlavou), průběžně se přizpůsobí obratům proti driftu a rovnoměrně vybliká celý nápis.
       </p>
 
       <div class="field-group" style="margin-top: 16px;">
@@ -651,7 +781,7 @@
 
       <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 18px;">
         <button id="btn-start-sensors" class="primary-btn" type="button">
-          Spustit gyroskop a mávání
+          Spustit senzory a kalibraci (3× mávnout)
         </button>
         <button id="btn-start-demo" class="secondary-btn" type="button">
           Vyzkoušet bez senzorů (posuvník / myš)
@@ -659,18 +789,18 @@
       </div>
 
       <p class="modal-desc" style="font-size: 12px; text-align: center; margin-top: 14px;">
-        Tip: Nastavte jas iPhonu na 100 % a po zvednutí ruky klepněte kamkoliv na černou obrazovku pro nastavení <strong>Středu (0°)</strong>.
+        Tip: Nastavte jas iPhonu na 100 %. Kdykoliv během provozu můžete klepnout na <strong>Nová kalibrace</strong> nebo podržet prst na displeji.
       </p>
     </div>
   </section>
 
   <!-- CELOOBRAZOVKOVÝ PANEL NASTAVENÍ S SAFE-AREA ODSAZENÍM -->
-  <aside id="settings-drawer" aria-label="Nastavení banneru a vyblikávání">
+  <aside id="settings-drawer" aria-label="Nastavení banneru a autokalibrace">
     <div class="drawer-inner">
       <div class="drawer-header">
         <div>
-          <strong style="font-size: 16px;">Nastavení nápisu a mávání</strong>
-          <div id="telemetry-readout" class="telemetry">Úhel: 0.0° | Poloha: čelem | Režim: Vyblikávání</div>
+          <strong style="font-size: 16px;">Nastavení nápisu a kalibrace</strong>
+          <div id="telemetry-readout" class="telemetry">Trasa: 0.0° – 0.0° (0°) | Režim: Vyblikávání</div>
         </div>
         <button id="btn-close-drawer" class="close-header-btn" type="button">
           ✕ Zavřít
@@ -683,9 +813,9 @@
         <input id="banner-text" class="text-input" type="text" value="JSEM TADY!" maxlength="60" />
       </div>
 
-      <!-- Režim zobrazení při pohybu (Vyblikávání vs. Scroll vs. Úzký POV) -->
+      <!-- Režim zobrazení v kalibrované trase -->
       <div class="field-group">
-        <span class="field-label">Režim zobrazení při pohybu</span>
+        <span class="field-label">Režim zobrazení v kalibrované trase</span>
         <div class="chip-row-3" id="readability-modes">
           <button type="button" class="chip-btn active" data-mode="strobe">⚡ Vyblikávání</button>
           <button type="button" class="chip-btn" data-mode="window">Scroll (Výřez)</button>
@@ -696,14 +826,14 @@
       <!-- Nastavení pro režim Vyblikávání (Strobo POV) -->
       <div id="strobe-panel" class="sub-panel open">
         <p class="hint-text">
-          Každé písmeno se zobrazí <strong>nehybně uprostřed displeje</strong> jako krátký ostrý záblesk na svém místě v oblouku ruky — bez rozmazání tahem.
+          Kalibrovaná trasa mezi levým a pravým obratem se rozdělí na rovnoměrné zóny podle počtu znaků a každé písmeno se rozsvítí nehybně uprostřed displeje.
         </p>
 
         <div class="field-row-top">
           <label for="strobe-ms-slider" class="field-label">Délka ostrého záblesku</label>
           <span id="strobe-ms-val" class="badge-val">45 ms</span>
         </div>
-        <input id="strobe-ms-slider" type="range" min="16" max="150" step="2" value="45" />
+        <input id="strobe-ms-slider" type="range" min="15" max="150" step="1" value="45" />
 
         <div class="field-group" style="margin-top: 4px;">
           <span class="field-label">Směr vyblikávání písmen</span>
@@ -739,6 +869,23 @@
         </div>
       </div>
 
+      <!-- Rozestup a šířka znaků (pro Scroll / POV i jemné doladění) -->
+      <div class="field-group">
+        <div class="field-row-top">
+          <label for="spacing-slider" class="field-label">Rozestup znaků (Scroll / POV)</label>
+          <span id="spacing-val" class="badge-val">+0.04 em</span>
+        </div>
+        <input id="spacing-slider" type="range" min="0" max="0.45" step="0.01" value="0.04" />
+      </div>
+
+      <div class="field-group">
+        <div class="field-row-top">
+          <label for="scalex-slider" class="field-label">Šířka znaků (horizontální poměr)</label>
+          <span id="scalex-val" class="badge-val">1.00×</span>
+        </div>
+        <input id="scalex-slider" type="range" min="0.60" max="1.60" step="0.05" value="1.00" />
+      </div>
+
       <!-- Barva textu -->
       <div class="field-group">
         <span class="field-label">Barva na černém pozadí</span>
@@ -758,15 +905,7 @@
         </div>
       </div>
 
-      <!-- Úhel mávání a výška písma -->
-      <div class="field-group">
-        <div class="field-row-top">
-          <label for="sweep-slider" class="field-label">Úhel mávání (šířka oblouku)</label>
-          <span id="sweep-val" class="badge-val">55° (~76 cm)</span>
-        </div>
-        <input id="sweep-slider" type="range" min="20" max="120" step="5" value="55" />
-      </div>
-
+      <!-- Výška písma -->
       <div class="field-group">
         <div class="field-row-top">
           <label for="size-slider" class="field-label">Výška nápisu na displeji</label>
@@ -778,10 +917,10 @@
       <!-- Manuální ovladač pro demo režim -->
       <div id="demo-control-panel" class="sub-panel">
         <div class="field-row-top">
-          <label for="demo-angle-slider" class="field-label">Simulace úhlu mávání</label>
-          <span id="demo-angle-val" class="badge-val">0.0°</span>
+          <label for="demo-angle-slider" class="field-label">Simulace pozice v trase (0 % – 100 %)</label>
+          <span id="demo-angle-val" class="badge-val">50 %</span>
         </div>
-        <input id="demo-angle-slider" type="range" min="-60" max="60" step="0.5" value="0" />
+        <input id="demo-angle-slider" type="range" min="0" max="100" step="0.5" value="50" />
       </div>
 
       <!-- Přepínače orientace, vodítek a směru -->
@@ -820,8 +959,8 @@
       </div>
 
       <div style="display: flex; gap: 10px;">
-        <button id="btn-drawer-recenter" class="secondary-btn" type="button">
-          Vycentrovat střed (0°)
+        <button id="btn-drawer-recalibrate" class="secondary-btn" type="button">
+          ↻ Nová kalibrace (3× mávnout)
         </button>
         <button id="btn-reask-sensors" class="secondary-btn" type="button">
           Obnovit senzory
@@ -839,33 +978,29 @@
       'use strict';
 
       /* =====================================================================
-         STAV APLIKACE A FYZIKÁLNÍ FÚZE POHYBU + STROBO VYBLIKÁVÁNÍ
+         STAV APLIKACE, AUTOKALIBRACE 3 KMITŮ A ADAPTIVNÍ DETEKCE OBRATŮ
          ===================================================================== */
       const state = {
-        mode: 'idle',               // 'idle' | 'sensors' | 'demo'
+        mode: 'idle',                  // 'idle' | 'sensors' | 'demo'
         text: 'JSEM TADY!',
         fontWeight: 900,
+        letterSpacingEm: 0.04,
+        scaleX: 1.0,
         color: '#FFE600',
-        glowEnabled: false,         // Výchozí vypnutá záře pro maximálně ostré hrany písmen
+        glowEnabled: false,
         glowCss: '0 0 14px rgba(255,230,0,0.45)',
-        readabilityMode: 'strobe',  // 'strobe' | 'window' | 'pov'
-        strobeDurationMs: 45,       // Délka ostrého záblesku jednoho písmene (ms)
+        readabilityMode: 'strobe',     // 'strobe' | 'window' | 'pov'
+        strobeDurationMs: 45,          // 15–150 ms
         strobeDirection: 'right-only', // 'right-only' | 'both-ltr' | 'spatial'
         povSlitPercent: 10,
-        sweepAngle: 55,
         fontSizeVh: 76,
         rotate90: false,
         invertDirection: false,
         guidesEnabled: false,
 
-        // Stav senzorů a horizontálního úhlu mávání
-        worldYawRad: 0,
-        zeroYawRad: 0,
-        displayAngleDeg: 0,
-        targetAngleDeg: 0,
-        prevAngleDeg: 0,
-        angularVelDegPerSec: 0,
-        lastFrameTs: null,
+        // Fúze gyroskopu a gravitačního vektoru + high-pass wash-out proti driftu
+        rawAngleDeg: 0,
+        filteredRateDegSec: 0,
         lastMotionTs: null,
         hasMotionData: false,
         hasOrientationData: false,
@@ -873,11 +1008,36 @@
         gravity: { x: 0, y: 0, z: -9.81 },
         wakeLock: null,
 
+        // Stav autokalibrace (3 kmity = 6 obratů nebo 3 plné průchody tam a zpět)
+        isCalibrating: false,
+        calReversalsCount: 0,          // Počet zachycených významných obratů (cíl: 6 obratů = 3 kmity)
+        calTargetReversals: 6,
+        calMoveDir: 0,                 // -1 | 0 | +1
+        calLastTurnAngle: 0,
+        calExtremeAngle: 0,
+        calLeftBounds: [],
+        calRightBounds: [],
+
+        // Adaptivní krajní meze zjištěné trasy (minAngle = levý obrat, maxAngle = pravý obrat)
+        minAngle: -25,
+        maxAngle: 25,
+        liveMoveDir: 0,
+        liveExtremeAngle: 0,
+        liveLastTurnAngle: 0,
+
+        // Normalizovaná poloha v trase: 0.0 (levý obrat) .. 1.0 (pravý obrat)
+        routeU: 0.5,
+        displayRouteU: 0.5,
+        routeVelPerSec: 0,
+        prevRouteU: 0.5,
+        lastFrameTs: null,
+
         // Stav strobo vyblikávání
         strobeLastSlot: -1,
         strobeLastDir: 0,
         strobeActiveUntil: 0,
-        strobeActiveChar: ''
+        strobeActiveChar: '',
+        longPressTimer: null
       };
 
       const els = {
@@ -887,7 +1047,14 @@
         povLeft: document.getElementById('pov-left'),
         povRight: document.getElementById('pov-right'),
         angleThumb: document.getElementById('angle-thumb'),
-        btnRecenter: document.getElementById('btn-recenter'),
+        calibrationOverlay: document.getElementById('calibration-overlay'),
+        calHeading: document.getElementById('cal-heading'),
+        calDesc: document.getElementById('cal-desc'),
+        calStep1: document.getElementById('cal-step-1'),
+        calStep2: document.getElementById('cal-step-2'),
+        calStep3: document.getElementById('cal-step-3'),
+        calLiveFill: document.getElementById('cal-live-fill'),
+        btnRecalibrate: document.getElementById('btn-recalibrate'),
         btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
         drawerToggleLabel: document.getElementById('drawer-toggle-label'),
         statusPill: document.getElementById('status-pill'),
@@ -915,9 +1082,11 @@
         weightSlider: document.getElementById('weight-slider'),
         weightVal: document.getElementById('weight-val'),
         weightPresets: document.querySelectorAll('#weight-presets .chip-btn'),
+        spacingSlider: document.getElementById('spacing-slider'),
+        spacingVal: document.getElementById('spacing-val'),
+        scalexSlider: document.getElementById('scalex-slider'),
+        scalexVal: document.getElementById('scalex-val'),
         colorPresets: document.querySelectorAll('#color-presets .chip-btn'),
-        sweepSlider: document.getElementById('sweep-slider'),
-        sweepVal: document.getElementById('sweep-val'),
         sizeSlider: document.getElementById('size-slider'),
         sizeVal: document.getElementById('size-val'),
         demoControlPanel: document.getElementById('demo-control-panel'),
@@ -927,7 +1096,7 @@
         chkInvert: document.getElementById('chk-invert'),
         chkGuides: document.getElementById('chk-guides'),
         chkGlow: document.getElementById('chk-glow'),
-        btnDrawerRecenter: document.getElementById('btn-drawer-recenter'),
+        btnDrawerRecalibrate: document.getElementById('btn-drawer-recalibrate'),
         btnReaskSensors: document.getElementById('btn-reask-sensors')
       };
 
@@ -952,7 +1121,7 @@
       }
 
       /* =====================================================================
-         AKTUALIZACE VZHLEDU TEXTU, TUČNOSTI A REŽIMŮ ZOBRAZENÍ
+         NASTAVENÍ TEXTU, TYPOGRAFIE A REŽIMŮ ZOBRAZENÍ
          ===================================================================== */
       function setText(val) {
         const clean = val.length > 0 ? val : ' ';
@@ -1038,11 +1207,6 @@
         });
       }
 
-      function updateSweepLabel() {
-        const cm = Math.round(2 * 82 * Math.sin((state.sweepAngle / 2) * (Math.PI / 180)));
-        els.sweepVal.textContent = `${state.sweepAngle}° (~${cm} cm)`;
-      }
-
       function updateStatus(label, kind) {
         els.statusText.textContent = label;
         els.statusPill.classList.add('visible');
@@ -1061,32 +1225,91 @@
       }
 
       /* =====================================================================
-         KALIBRACE STŘEDU (0°) — FUNGUJE V JAKÉMKOLIV NÁKLONU / NAD HLAVOU
+         SPUŠTĚNÍ A AKTUALIZACE PRŮBĚHU AUTOKALIBRACE (3 KMITŮ)
          ===================================================================== */
-      function recalibrateCenter() {
-        if (state.mode === 'sensors') {
-          state.zeroYawRad = state.worldYawRad;
-          state.targetAngleDeg = 0;
-          state.displayAngleDeg = 0;
-          state.prevAngleDeg = 0;
-        } else if (state.mode === 'demo') {
-          state.targetAngleDeg = 0;
-          state.displayAngleDeg = 0;
-          state.prevAngleDeg = 0;
-          els.demoAngleSlider.value = '0';
-          els.demoAngleVal.textContent = '0.0°';
+      function startAutoCalibration() {
+        if (state.mode === 'demo') {
+          state.isCalibrating = false;
+          state.minAngle = 0;
+          state.maxAngle = 100;
+          state.routeU = 0.5;
+          state.displayRouteU = 0.5;
+          els.calibrationOverlay.classList.remove('active');
+          updateStatus('Demo režim', 'demo');
+          return;
         }
 
-        resetStrobeState();
+        state.isCalibrating = true;
+        state.rawAngleDeg = 0;
+        state.filteredRateDegSec = 0;
+        state.calReversalsCount = 0;
+        state.calMoveDir = 0;
+        state.calLastTurnAngle = 0;
+        state.calExtremeAngle = 0;
+        state.calLeftBounds = [];
+        state.calRightBounds = [];
 
-        els.btnRecenter.style.background = 'rgba(250, 204, 21, 0.25)';
-        setTimeout(() => {
-          els.btnRecenter.style.background = '';
-        }, 180);
+        resetStrobeState();
+        updateCalibrationUI();
+        els.calibrationOverlay.classList.add('active');
+        updateStatus('Kalibrace 1/3', 'warn');
+      }
+
+      function updateCalibrationUI() {
+        const completedCycles = Math.min(3, Math.floor(state.calReversalsCount / 2));
+        const activeStep = Math.min(3, completedCycles + 1);
+
+        const stepEls = [els.calStep1, els.calStep2, els.calStep3];
+        stepEls.forEach((el, idx) => {
+          const stepNum = idx + 1;
+          el.classList.remove('done', 'current');
+          if (stepNum <= completedCycles) {
+            el.classList.add('done');
+            el.textContent = `${stepNum} / 3 ✓`;
+          } else if (stepNum === activeStep) {
+            el.classList.add('current');
+            el.textContent = `${stepNum} / 3`;
+          } else {
+            el.textContent = `${stepNum} / 3`;
+          }
+        });
+
+        updateStatus(`Kalibrace ${activeStep}/3`, 'warn');
+      }
+
+      function finishAutoCalibration() {
+        // Z nasbíraných levých a pravých obratů vypočteme spolehlivé meze trasy
+        const leftAvg = state.calLeftBounds.length > 0
+          ? state.calLeftBounds.reduce((a, b) => a + b, 0) / state.calLeftBounds.length
+          : -20;
+        const rightAvg = state.calRightBounds.length > 0
+          ? state.calRightBounds.reduce((a, b) => a + b, 0) / state.calRightBounds.length
+          : 20;
+
+        let low = Math.min(leftAvg, rightAvg);
+        let high = Math.max(leftAvg, rightAvg);
+
+        // Pojistka minimální šířky oblouku (min. 14°), aby šum nespustil falešné blikání
+        if (high - low < 14) {
+          const mid = (low + high) / 2;
+          low = mid - 12;
+          high = mid + 12;
+        }
+
+        state.minAngle = low;
+        state.maxAngle = high;
+        state.liveMoveDir = 0;
+        state.liveExtremeAngle = state.rawAngleDeg;
+        state.liveLastTurnAngle = state.rawAngleDeg;
+        state.isCalibrating = false;
+
+        els.calibrationOverlay.classList.remove('active');
+        resetStrobeState();
+        updateStatus(`Aktivní (${Math.round(high - low)}°)`, '');
       }
 
       /* =====================================================================
-         ZPRACOVÁNÍ POHYBOVÝCH SENZORŮ (PŘED OBLIČEJEM I NAD HLAVOU)
+         ZPRACOVÁNÍ SENZORŮ: DETEKCE OBRATŮ S HYSTEREZÍ + ADAPTACE PROTI DRIFTU
          ===================================================================== */
       function handleDeviceMotion(event) {
         if (state.mode !== 'sensors') return;
@@ -1101,45 +1324,164 @@
         state.lastMotionTs = now;
 
         const accInc = event.accelerationIncludingGravity;
-        if (accInc && typeof accInc.x === 'number' && typeof accInc.y === 'number' && typeof accInc.z === 'number') {
-          const alphaG = 0.22;
-          state.gravity.x += (accInc.x - state.gravity.x) * alphaG;
-          state.gravity.y += (accInc.y - state.gravity.y) * alphaG;
-          state.gravity.z += (accInc.z - state.gravity.z) * alphaG;
+        if (!accInc || typeof accInc.x !== 'number' || typeof accInc.y !== 'number' || typeof accInc.z !== 'number') {
+          return;
+        }
 
-          const norm = Math.hypot(state.gravity.x, state.gravity.y, state.gravity.z);
-          if (norm > 1.0) {
-            const gx = state.gravity.x / norm;
-            const gy = state.gravity.y / norm;
-            const gz = state.gravity.z / norm;
+        // 1. Nízkoprůchodový odhad gravitačního vektoru (funguje před obličejem i nad hlavou)
+        const alphaG = 0.2;
+        state.gravity.x += (accInc.x - state.gravity.x) * alphaG;
+        state.gravity.y += (accInc.y - state.gravity.y) * alphaG;
+        state.gravity.z += (accInc.z - state.gravity.z) * alphaG;
 
-            if (Math.abs(gz) > 0.72) {
-              state.orientationPose = gz < 0 ? 'nahoru / nad hlavou' : 'displej dolů';
-            } else if (Math.abs(gy) > 0.72) {
-              state.orientationPose = 'svisle / před obličejem';
-            } else {
-              state.orientationPose = 'šikmo';
-            }
+        const norm = Math.hypot(state.gravity.x, state.gravity.y, state.gravity.z);
+        if (norm <= 1.0) return;
 
-            const rot = event.rotationRate;
-            if (rot && typeof rot.alpha === 'number' && typeof rot.beta === 'number' && typeof rot.gamma === 'number') {
-              state.hasMotionData = true;
-              const deg2rad = Math.PI / 180;
-              const wx = rot.beta * deg2rad;
-              const wy = rot.gamma * deg2rad;
-              const wz = rot.alpha * deg2rad;
+        const gx = state.gravity.x / norm;
+        const gy = state.gravity.y / norm;
+        const gz = state.gravity.z / norm;
 
-              const worldYawRate = -(wx * gx + wy * gy + wz * gz);
+        if (Math.abs(gz) > 0.72) {
+          state.orientationPose = gz < 0 ? 'nad hlavou' : 'displej dolů';
+        } else if (Math.abs(gy) > 0.72) {
+          state.orientationPose = 'před obličejem';
+        } else {
+          state.orientationPose = 'šikmo';
+        }
 
-              if (Math.abs(worldYawRate) > 0.008) {
-                state.worldYawRad += worldYawRate * dt;
-              }
+        const rot = event.rotationRate;
+        if (!rot || typeof rot.alpha !== 'number' || typeof rot.beta !== 'number' || typeof rot.gamma !== 'number') {
+          return;
+        }
 
-              const relDeg = ((state.worldYawRad - state.zeroYawRad) * 180) / Math.PI;
-              state.targetAngleDeg = relDeg;
-            }
+        state.hasMotionData = true;
+
+        // 2. Projekce úhlové rychlosti do svislé osy světa (deg/s) + vyhlazení proti záchvěvům ruky
+        const rawWorldYawDegSec = -(rot.beta * gx + rot.gamma * gy + rot.alpha * gz);
+        state.filteredRateDegSec += (rawWorldYawDegSec - state.filteredRateDegSec) * 0.35;
+
+        // Mrtvé pásmo pro odstranění klidového šumu gyroskopu
+        const effectiveRate = Math.abs(state.filteredRateDegSec) > 3.5 ? state.filteredRateDegSec : 0;
+        state.rawAngleDeg += effectiveRate * dt;
+
+        // Jemný high-pass wash-out proti dlouhodobému driftu integrálu
+        if (!state.isCalibrating) {
+          const mid = (state.minAngle + state.maxAngle) * 0.5;
+          const leak = 0.08 * dt;
+          state.rawAngleDeg -= (state.rawAngleDeg - mid) * leak;
+        }
+
+        // Hystereze pro detekci obratu: rychlost musí překročit práh a pohyb musí urazit alespoň minSwingDeg
+        const RATE_THRESH = 24;   // deg/s
+        const MIN_SWING_DEG = 8;  // minimální úhel od posledního obratu, aby se nepočítalo chvění ruky
+
+        if (state.isCalibrating) {
+          processCalibrationSample();
+        } else {
+          processAdaptiveTrackingSample();
+        }
+      }
+
+      function processCalibrationSample() {
+        const angle = state.rawAngleDeg;
+        const rate = state.filteredRateDegSec;
+        const RATE_THRESH = 24;
+        const MIN_SWING_DEG = 9;
+
+        // Živý ukazatel pohybu během kalibrace
+        const liveShift = Math.max(-44, Math.min(44, angle * 0.8));
+        els.calLiveFill.style.left = (50 + liveShift).toFixed(1) + '%';
+
+        if (state.calMoveDir === 0) {
+          if (Math.abs(rate) > RATE_THRESH) {
+            state.calMoveDir = rate > 0 ? 1 : -1;
+            state.calLastTurnAngle = angle;
+            state.calExtremeAngle = angle;
+          }
+          return;
+        }
+
+        if (state.calMoveDir > 0) {
+          if (angle > state.calExtremeAngle) state.calExtremeAngle = angle;
+          // Obrat z pohybu doprava na pohyb doleva
+          if (rate < -RATE_THRESH && (state.calExtremeAngle - state.calLastTurnAngle) >= MIN_SWING_DEG) {
+            state.calRightBounds.push(state.calExtremeAngle);
+            state.calLastTurnAngle = state.calExtremeAngle;
+            state.calExtremeAngle = angle;
+            state.calMoveDir = -1;
+            state.calReversalsCount += 1;
+            updateCalibrationUI();
+          }
+        } else {
+          if (angle < state.calExtremeAngle) state.calExtremeAngle = angle;
+          // Obrat z pohybu doleva na pohyb doprava
+          if (rate > RATE_THRESH && (state.calLastTurnAngle - state.calExtremeAngle) >= MIN_SWING_DEG) {
+            state.calLeftBounds.push(state.calExtremeAngle);
+            state.calLastTurnAngle = state.calExtremeAngle;
+            state.calExtremeAngle = angle;
+            state.calMoveDir = 1;
+            state.calReversalsCount += 1;
+            updateCalibrationUI();
           }
         }
+
+        if (state.calReversalsCount >= state.calTargetReversals) {
+          finishAutoCalibration();
+        }
+      }
+
+      function processAdaptiveTrackingSample() {
+        const angle = state.rawAngleDeg;
+        const rate = state.filteredRateDegSec;
+        const RATE_THRESH = 24;
+        const MIN_SWING_DEG = 8;
+
+        // Průběžná detekce levého a pravého obratu s klouzavou adaptací mezí (proti driftu i změně šířky švihu)
+        if (state.liveMoveDir === 0) {
+          if (Math.abs(rate) > RATE_THRESH) {
+            state.liveMoveDir = rate > 0 ? 1 : -1;
+            state.liveLastTurnAngle = angle;
+            state.liveExtremeAngle = angle;
+          }
+        } else if (state.liveMoveDir > 0) {
+          if (angle > state.liveExtremeAngle) state.liveExtremeAngle = angle;
+
+          if (rate < -RATE_THRESH && (state.liveExtremeAngle - state.liveLastTurnAngle) >= MIN_SWING_DEG) {
+            // Dosáhli jsme pravého obratu -> klouzavě aktualizujeme maxAngle
+            const span = Math.max(14, state.maxAngle - state.minAngle);
+            state.maxAngle = state.maxAngle * 0.55 + state.liveExtremeAngle * 0.45;
+            // Pokud se posunul střed, posuneme i opačný okraj tak, aby rozsah zůstal konzistentní
+            if (state.maxAngle - state.minAngle < span * 0.65) {
+              state.minAngle = state.maxAngle - span * 0.85;
+            }
+            state.liveLastTurnAngle = state.liveExtremeAngle;
+            state.liveExtremeAngle = angle;
+            state.liveMoveDir = -1;
+          }
+        } else {
+          if (angle < state.liveExtremeAngle) state.liveExtremeAngle = angle;
+
+          if (rate > RATE_THRESH && (state.liveLastTurnAngle - state.liveExtremeAngle) >= MIN_SWING_DEG) {
+            // Dosáhli jsme levého obratu -> klouzavě aktualizujeme minAngle
+            const span = Math.max(14, state.maxAngle - state.minAngle);
+            state.minAngle = state.minAngle * 0.55 + state.liveExtremeAngle * 0.45;
+            if (state.maxAngle - state.minAngle < span * 0.65) {
+              state.maxAngle = state.minAngle + span * 0.85;
+            }
+            state.liveLastTurnAngle = state.liveExtremeAngle;
+            state.liveExtremeAngle = angle;
+            state.liveMoveDir = 1;
+          }
+        }
+
+        // Pokud uživatel aktuálně mávne o něco dál než byla předchozí mez, okamžitě mez rozšíříme
+        if (angle > state.maxAngle) state.maxAngle = angle;
+        if (angle < state.minAngle) state.minAngle = angle;
+
+        // Rovnoměrné namapování aktuální polohy do [0.0, 1.0] v kalibrované trase
+        const span = Math.max(10, state.maxAngle - state.minAngle);
+        const u = (angle - state.minAngle) / span;
+        state.routeU = Math.max(0, Math.min(1, u));
       }
 
       function handleDeviceOrientation(event) {
@@ -1171,7 +1513,7 @@
             try {
               await DeviceOrientationEvent.requestPermission();
             } catch (_) {
-              // Ignorujeme, DeviceMotionEvent je primární
+              // Ignorujeme
             }
           }
 
@@ -1183,24 +1525,18 @@
 
           state.mode = 'sensors';
           state.lastMotionTs = performance.now();
-          state.worldYawRad = 0;
-          state.zeroYawRad = 0;
-          state.targetAngleDeg = 0;
-          state.displayAngleDeg = 0;
-          state.prevAngleDeg = 0;
-          resetStrobeState();
 
           els.startModal.classList.add('hidden');
           els.demoControlPanel.classList.remove('open');
-          updateStatus('Gyroskop aktivní', '');
           requestWakeLock();
+          startAutoCalibration();
 
           setTimeout(() => {
             if (state.mode === 'sensors' && !state.hasMotionData && !state.hasOrientationData) {
               updateStatus('Bez dat ze senzorů', 'warn');
               els.demoControlPanel.classList.add('open');
             }
-          }, 1300);
+          }, 1400);
 
         } catch (err) {
           els.sensorError.textContent = 'Nepodařilo se aktivovat senzory (' + (err && err.message ? err.message : 'chyba') + '). Ověřte HTTPS a zkuste stránku otevřít v novém listu Safari.';
@@ -1211,12 +1547,17 @@
       function enableDemoMode() {
         setText(els.startText.value || 'JSEM TADY!');
         state.mode = 'demo';
-        state.targetAngleDeg = 0;
-        state.displayAngleDeg = 0;
-        state.prevAngleDeg = 0;
+        state.isCalibrating = false;
+        state.minAngle = 0;
+        state.maxAngle = 100;
+        state.routeU = 0.5;
+        state.displayRouteU = 0.5;
+        state.prevRouteU = 0.5;
         resetStrobeState();
-        els.demoAngleSlider.value = '0';
-        els.demoAngleVal.textContent = '0.0°';
+
+        els.calibrationOverlay.classList.remove('active');
+        els.demoAngleSlider.value = '50';
+        els.demoAngleVal.textContent = '50 %';
 
         els.startModal.classList.add('hidden');
         els.demoControlPanel.classList.add('open');
@@ -1248,30 +1589,24 @@
       });
 
       /* =====================================================================
-         VÝPOČET VYBLIKÁVÁNÍ (STROBO POV) — OSTRÉ STATICKÉ ZÁBLESKY BEZ ŠMOUH
+         VYBLIKÁVÁNÍ (STROBO POV) ROVNOMĚRNĚ V KALIBROVANÉ TRASE [0.0 .. 1.0]
          ===================================================================== */
-      function updateStrobeFrame(now, effectivePos, velocityDegPerSec, rotDeg) {
+      function updateStrobeFrame(now, uPos, velPerSec, rotDeg) {
         const chars = Array.from(state.text);
         const count = chars.length;
 
-        if (count === 0) {
+        if (count === 0 || state.isCalibrating) {
           els.strobeChar.style.opacity = '0';
           return;
         }
 
-        // Rozsah effectivePos je [-1, +1] uvnitř nastaveného úhlu mávání
-        // Při pohybu doprava jde effectivePos z -1 do +1 (nebo opačně dle orientace,
-        // proto sledujeme změnu effectivePos jako postup zleva doprava z pohledu diváka).
-        const moveSign = velocityDegPerSec > 4 ? 1 : (velocityDegPerSec < -4 ? -1 : 0);
+        // Detekce směru pohybu v kalibrované trase (práh rychlosti 0.12 trasy/s)
+        const moveSign = velPerSec > 0.12 ? 1 : (velPerSec < -0.12 ? -1 : 0);
 
-        // Pokud se ruka zastaví na místě, nevyblikáváme nepřetržitě (aby to neoslnilo jako baterka),
-        // pouze dohasne aktuálně probíhající záblesk.
-        if (moveSign !== 0 && Math.abs(effectivePos) <= 1.02) {
-          // Mapování [-1, +1] -> [0, 1]
-          const u = Math.max(0, Math.min(0.9999, (effectivePos + 1) * 0.5));
-          const slotIndex = Math.floor(u * count);
+        if (moveSign !== 0) {
+          const clampedU = Math.max(0, Math.min(0.9999, uPos));
+          const slotIndex = Math.floor(clampedU * count);
 
-          // K triggeru nového záblesku dojde při vstupu do nového úhlového slotu
           if (slotIndex !== state.strobeLastSlot || moveSign !== state.strobeLastDir) {
             state.strobeLastSlot = slotIndex;
             state.strobeLastDir = moveSign;
@@ -1279,19 +1614,19 @@
             let charIdx = -1;
 
             if (state.strobeDirection === 'right-only') {
-              // Vybliká pouze při mávnutí jedním směrem (zleva doprava); návrat je potmě
+              // Vybliká pouze při mávnutí jedním směrem (0 % -> 100 %); zpět potmě
               if (moveSign > 0) {
                 charIdx = slotIndex;
               }
             } else if (state.strobeDirection === 'both-ltr') {
-              // Při mávnutí doprava vybliká 1 -> N, a při mávnutí doleva také od začátku 1 -> N
+              // Při pohybu doprava i doleva vybliká vždy od 1. písmene k poslednímu
               if (moveSign > 0) {
                 charIdx = slotIndex;
               } else {
                 charIdx = (count - 1) - slotIndex;
               }
             } else {
-              // 'spatial': pevné prostorové sloty v oblouku (tam zleva doprava, zpět pozpátku)
+              // 'spatial': pevné prostorové zóny v oblouku (tam zleva doprava, zpět pozpátku)
               charIdx = slotIndex;
             }
 
@@ -1301,24 +1636,20 @@
                 state.strobeActiveChar = ch;
                 state.strobeActiveUntil = now + state.strobeDurationMs;
               } else {
-                // Mezera ve slově = tma
                 state.strobeActiveUntil = 0;
               }
             } else {
               state.strobeActiveUntil = 0;
             }
           }
-        } else if (Math.abs(effectivePos) > 1.05) {
-          // Mimo oblouk resetujeme slot, aby při návratu do oblouku okamžitě naskočil první znak
-          state.strobeLastSlot = -1;
         }
 
-        // Zobrazení nebo okamžité zhasnutí do černé tmy
         if (now < state.strobeActiveUntil && state.strobeActiveChar) {
           if (els.strobeChar.textContent !== state.strobeActiveChar) {
             els.strobeChar.textContent = state.strobeActiveChar;
           }
-          els.strobeChar.style.transform = `translate3d(-50%, -50%, 0) rotate(${rotDeg}deg)`;
+          els.strobeChar.style.transform =
+            `translate3d(-50%, -50%, 0) rotate(${rotDeg}deg) scaleX(${state.scaleX})`;
           els.strobeChar.style.opacity = '1';
         } else {
           els.strobeChar.style.opacity = '0';
@@ -1333,45 +1664,42 @@
         const dtFrame = Math.min(0.05, Math.max(0.001, (now - state.lastFrameTs) / 1000));
         state.lastFrameTs = now;
 
-        // V režimu Vyblikávání používáme minimální zpoždění (vyšší faktor), aby záblesk trefil přesný úhel
-        const lerpFactor = state.readabilityMode === 'strobe' ? 0.52 : 0.36;
-        state.displayAngleDeg += (state.targetAngleDeg - state.displayAngleDeg) * lerpFactor;
+        const lerpFactor = state.readabilityMode === 'strobe' ? 0.58 : 0.38;
+        state.displayRouteU += (state.routeU - state.displayRouteU) * lerpFactor;
 
-        const dirSign = state.invertDirection ? -1 : 1;
-        const signedAngleDeg = state.displayAngleDeg * dirSign;
+        // Případné obrácení směru zleva doprava / zprava doleva
+        const effectiveU = state.invertDirection ? (1 - state.displayRouteU) : state.displayRouteU;
 
-        // Okamžitá úhlová rychlost (deg/s) pro detekci směru mávnutí
-        const rawVel = (signedAngleDeg - state.prevAngleDeg) / dtFrame;
-        state.angularVelDegPerSec += (rawVel - state.angularVelDegPerSec) * 0.45;
-        state.prevAngleDeg = signedAngleDeg;
+        const rawVelU = (effectiveU - state.prevRouteU) / dtFrame;
+        state.routeVelPerSec += (rawVelU - state.routeVelPerSec) * 0.45;
+        state.prevRouteU = effectiveU;
 
-        const halfSweep = Math.max(5, state.sweepAngle / 2);
-        const normPos = signedAngleDeg / halfSweep;
         const rotDeg = state.rotate90 ? 90 : 0;
 
         if (state.readabilityMode === 'strobe') {
-          updateStrobeFrame(now, normPos, state.angularVelDegPerSec, rotDeg);
+          updateStrobeFrame(now, effectiveU, state.routeVelPerSec, rotDeg);
         } else {
-          const clampedPos = Math.max(-1.25, Math.min(1.25, normPos));
+          // Namapování [0.0 .. 1.0] kalibrované trasy na [-1.0 .. +1.0] pro celý nápis
+          const normSigned = effectiveU * 2 - 1;
           const textWidth = els.bannerTrack.offsetWidth || window.innerWidth;
           const viewWidth = window.innerWidth;
-          const maxOffsetPx = Math.max(viewWidth * 0.55, (textWidth - viewWidth * 0.2) / 2);
-          const offsetX = clampedPos * maxOffsetPx;
+          const maxOffsetPx = Math.max(viewWidth * 0.5, (textWidth - viewWidth * 0.15) / 2);
+          const offsetX = normSigned * maxOffsetPx;
 
           els.bannerTrack.style.transform =
-            `translate3d(calc(-50% + ${offsetX.toFixed(1)}px), -50%, 0) rotate(${rotDeg}deg)`;
+            `translate3d(calc(-50% + ${offsetX.toFixed(1)}px), -50%, 0) rotate(${rotDeg}deg) scaleX(${state.scaleX})`;
         }
 
-        // Aktualizace spodního indikátoru úhlu
-        const thumbClamped = Math.max(-1, Math.min(1, -normPos));
-        const thumbLeftPct = 50 + thumbClamped * 46;
+        // Spodní indikátor pozice v kalibrované trase (4 % až 96 % šířky lišty)
+        const thumbLeftPct = 4 + Math.max(0, Math.min(1, effectiveU)) * 92;
         els.angleThumb.style.left = thumbLeftPct.toFixed(1) + '%';
 
-        // Aktualizace telemetrie, když je otevřený panel nastavení
+        // Aktualizace telemetrie v panelu nastavení
         if (els.settingsDrawer.classList.contains('open')) {
+          const spanDeg = Math.round(state.maxAngle - state.minAngle);
           const modeNames = { strobe: 'Vyblikávání', window: 'Scroll', pov: 'Úzký POV' };
           els.telemetryReadout.textContent =
-            `Úhel: ${state.displayAngleDeg.toFixed(1)}° / ±${halfSweep}° | ${state.orientationPose} | ${modeNames[state.readabilityMode]}`;
+            `Trasa: ${state.minAngle.toFixed(0)}°..${state.maxAngle.toFixed(0)}° (${spanDeg}°) | ${state.orientationPose} | ${modeNames[state.readabilityMode]}`;
         }
 
         requestAnimationFrame(frameLoop);
@@ -1383,12 +1711,15 @@
       els.btnStartSensors.addEventListener('click', enableSensorsMode);
       els.btnStartDemo.addEventListener('click', enableDemoMode);
 
-      els.btnRecenter.addEventListener('click', (e) => {
+      els.btnRecalibrate.addEventListener('click', (e) => {
         e.stopPropagation();
-        recalibrateCenter();
+        startAutoCalibration();
       });
 
-      els.btnDrawerRecenter.addEventListener('click', recalibrateCenter);
+      els.btnDrawerRecalibrate.addEventListener('click', () => {
+        closeDrawer();
+        startAutoCalibration();
+      });
 
       els.btnReaskSensors.addEventListener('click', () => {
         closeDrawer();
@@ -1407,12 +1738,24 @@
       els.btnCloseDrawer.addEventListener('click', closeDrawer);
       els.btnBottomDone.addEventListener('click', closeDrawer);
 
-      // Klepnutím kamkoliv na plochu (i když je obrazovka mezi záblesky černá) se vycentruje střed 0°
+      // Podržením prstu (0.5 s) na hlavní ploše se spustí nová autokalibrace
+      els.stage.addEventListener('pointerdown', () => {
+        if (els.settingsDrawer.classList.contains('open')) return;
+        clearTimeout(state.longPressTimer);
+        state.longPressTimer = setTimeout(() => {
+          startAutoCalibration();
+        }, 500);
+      });
+
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((evtName) => {
+        els.stage.addEventListener(evtName, () => {
+          clearTimeout(state.longPressTimer);
+        });
+      });
+
       els.stage.addEventListener('click', () => {
         if (els.settingsDrawer.classList.contains('open')) {
           closeDrawer();
-        } else {
-          recalibrateCenter();
         }
       });
 
@@ -1445,13 +1788,20 @@
         btn.addEventListener('click', () => setFontWeight(btn.dataset.weight));
       });
 
-      els.colorPresets.forEach((btn) => {
-        btn.addEventListener('click', () => setColor(btn.dataset.color, btn.dataset.glow));
+      els.spacingSlider.addEventListener('input', (e) => {
+        state.letterSpacingEm = Number(e.target.value);
+        document.documentElement.style.setProperty('--banner-spacing', state.letterSpacingEm.toFixed(2) + 'em');
+        els.spacingVal.textContent = `+${state.letterSpacingEm.toFixed(2)} em`;
       });
 
-      els.sweepSlider.addEventListener('input', (e) => {
-        state.sweepAngle = Number(e.target.value);
-        updateSweepLabel();
+      els.scalexSlider.addEventListener('input', (e) => {
+        state.scaleX = Number(e.target.value);
+        document.documentElement.style.setProperty('--banner-scale-x', state.scaleX.toFixed(2));
+        els.scalexVal.textContent = state.scaleX.toFixed(2) + '×';
+      });
+
+      els.colorPresets.forEach((btn) => {
+        btn.addEventListener('click', () => setColor(btn.dataset.color, btn.dataset.glow));
       });
 
       els.sizeSlider.addEventListener('input', (e) => {
@@ -1462,18 +1812,17 @@
       });
 
       els.demoAngleSlider.addEventListener('input', (e) => {
-        const deg = Number(e.target.value);
-        state.targetAngleDeg = deg;
-        els.demoAngleVal.textContent = deg.toFixed(1) + '°';
+        const pct = Number(e.target.value);
+        state.routeU = pct / 100;
+        els.demoAngleVal.textContent = pct.toFixed(0) + ' %';
       });
 
       window.addEventListener('mousemove', (e) => {
         if (state.mode !== 'demo') return;
-        const norm = (e.clientX / window.innerWidth) * 2 - 1;
-        const deg = norm * (state.sweepAngle / 2);
-        state.targetAngleDeg = deg;
-        els.demoAngleSlider.value = deg.toFixed(1);
-        els.demoAngleVal.textContent = deg.toFixed(1) + '°';
+        const u = Math.max(0, Math.min(1, e.clientX / window.innerWidth));
+        state.routeU = u;
+        els.demoAngleSlider.value = (u * 100).toFixed(1);
+        els.demoAngleVal.textContent = (u * 100).toFixed(0) + ' %';
       });
 
       els.chkRotate.addEventListener('change', (e) => {
@@ -1501,7 +1850,6 @@
       setColor('#FFE600', '0 0 14px rgba(255,230,0,0.45)');
       setReadabilityMode('strobe');
       setStrobeDirection('right-only');
-      updateSweepLabel();
       requestAnimationFrame(frameLoop);
     })();
   </script>
