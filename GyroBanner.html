@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>GyroBanner v5 — Kontinuální adaptace &amp; Auto Strobo POV</title>
+  <title>GyroBanner v6 — Prostorový POV &amp; Auto Strobo</title>
   <style>
     /* =======================================================================
        ZÁKLADNÍ VZHLED A BEZPEČNÉ ROZLOŽENÍ PRO iOS SAFARI (100dvh + SAFE AREA)
@@ -48,7 +48,6 @@
       --banner-size: 76vh;
       --banner-size-dvh: 76dvh;
       --banner-weight: 900;
-      --banner-spacing: 0.04em;
       --banner-scale-x: 1;
       --banner-glow: none;
     }
@@ -65,34 +64,12 @@
       cursor: pointer;
     }
 
-    /* Plynule posuvný nápis (režim Scroll / Výřez a Úzký POV) */
-    #banner-track {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      white-space: nowrap;
-      color: var(--banner-color);
-      font-size: var(--banner-size);
-      font-size: var(--banner-size-dvh);
-      font-weight: var(--banner-weight);
-      letter-spacing: var(--banner-spacing);
-      line-height: 0.92;
-      text-shadow: var(--banner-glow);
-      transform-origin: center center;
-      transform: translate3d(-50%, -50%, 0) scaleX(var(--banner-scale-x));
-      will-change: transform;
-      pointer-events: none;
-      padding: 0 14vw;
-      font-synthesis-weight: none;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Statické celoobrazovkové písmeno pro režim Vyblikávání (Strobo POV) */
+    /* Statické celoobrazovkové písmeno pro prostorové POV vyblikávání (bez transition rozmazání) */
     #strobe-char {
       position: absolute;
       top: 50%;
       left: 50%;
-      display: none;
+      display: flex;
       align-items: center;
       justify-content: center;
       color: var(--banner-color);
@@ -105,22 +82,10 @@
       pointer-events: none;
       font-synthesis-weight: none;
       -webkit-font-smoothing: antialiased;
+      visibility: hidden;
       opacity: 0;
+      will-change: opacity, transform;
     }
-
-    /* Boční clony pro úzký POV pruh */
-    .pov-curtain {
-      position: fixed;
-      top: 0;
-      bottom: 0;
-      background: #000000;
-      z-index: 15;
-      pointer-events: none;
-      width: 0%;
-      transition: width 0.14s ease-out;
-    }
-    #pov-left { left: 0; }
-    #pov-right { right: 0; }
 
     /* Jemná vodítka čitelnosti při pohybu */
     #motion-guides {
@@ -298,9 +263,7 @@
       font-size: 14px;
       line-height: 1.45;
       color: #a1a1aa;
-    }
-
-    /* Celoobrazovkový posuvný panel Nastavení s bezpečným odsazením pro Safari */
+    /* Celoobrazovkový posuvný panel Nastavení s neprůhledným pozadím a safe-area odsazením */
     #settings-drawer {
       position: fixed;
       inset: 0;
@@ -311,13 +274,11 @@
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
-      background: rgba(14, 14, 18, 0.98);
-      padding-top: calc(var(--safe-top) + 20px);
+      background: #0e0e12;
+      padding-top: 0;
       padding-bottom: calc(var(--safe-bottom) + 28px);
       padding-left: 16px;
       padding-right: 16px;
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
       display: none;
     }
 
@@ -333,37 +294,41 @@
       gap: 16px;
     }
 
-    /* Lepkavá (sticky) horní hlavička uvnitř panelu Nastavení — nikdy neujede pod adresní řádek */
+    /* Lepkavá (sticky) neprůhledná horní hlavička se safe-area — text pod ní nikdy neprosvítá */
     .drawer-header {
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 20;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 12px 14px;
-      margin: -4px -4px 4px -4px;
-      border-radius: 18px;
-      background: rgba(24, 24, 29, 0.97);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+      padding-top: calc(var(--safe-top) + 16px);
+      padding-bottom: 14px;
+      padding-left: 16px;
+      padding-right: 16px;
+      margin-left: -16px;
+      margin-right: -16px;
+      background: #141418;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
     }
 
-    .close-header-btn {
-      min-height: 42px;
-      padding: 8px 16px;
-      border-radius: 12px;
-      border: 1px solid rgba(250, 204, 21, 0.55);
-      background: rgba(250, 204, 21, 0.16);
-      color: #fde047;
+    .show-banner-btn {
+      min-height: 44px;
+      padding: 9px 18px;
+      border-radius: 14px;
+      border: 1px solid rgba(250, 204, 21, 0.75);
+      background: #facc15;
+      color: #000000;
       font-size: 14px;
-      font-weight: 800;
+      font-weight: 900;
       cursor: pointer;
       flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(250, 204, 21, 0.25);
     }
 
-    .close-header-btn:active {
+    .show-banner-btn:active {
       transform: scale(0.96);
     }
 
@@ -580,21 +545,14 @@
       display: none;
       padding: 12px;
       border-radius: 16px;
-      background: #09090b;
+      background: #141418;
       border: 1px solid rgba(255, 255, 255, 0.12);
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
 
     .sub-panel.open {
       display: flex;
-    }
-
-    .hint-text {
-      font-size: 12px;
-      line-height: 1.4;
-      color: #a1a1aa;
-      margin: 0;
     }
 
     .live-metrics-pill {
@@ -604,8 +562,8 @@
       gap: 8px;
       padding: 9px 12px;
       border-radius: 12px;
-      background: rgba(250, 204, 21, 0.1);
-      border: 1px solid rgba(250, 204, 21, 0.28);
+      background: rgba(250, 204, 21, 0.12);
+      border: 1px solid rgba(250, 204, 21, 0.3);
       color: #fde047;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12px;
@@ -617,18 +575,11 @@
 
   <!-- HLAVNÍ PLOCHA NÁPISU -->
   <main id="stage" aria-label="Světelný nápis">
-    <!-- Plynulý banner pro režim Scroll a Úzký POV -->
-    <div id="banner-track">JSEM TADY!</div>
-
-    <!-- Nehybné celoobrazovkové písmeno pro režim Vyblikávání (Auto Strobo POV) -->
+    <!-- Nehybné celoobrazovkové písmeno pro prostorové POV vyblikávání -->
     <div id="strobe-char">J</div>
 
     <!-- Vodítka pro lepší rytmus při pohybu -->
     <div id="motion-guides"></div>
-
-    <!-- Clony pro úzký POV pruh -->
-    <div id="pov-left" class="pov-curtain"></div>
-    <div id="pov-right" class="pov-curtain"></div>
 
     <!-- Spodní ukazatel kalibrované trasy (0 % až 100 % mezi body zvratu) -->
     <div id="angle-bar" aria-hidden="true">
@@ -654,9 +605,9 @@
   <!-- ÚVODNÍ MODÁLNÍ OKNO PRO POVOLENÍ SENZORŮ V iOS SAFARI -->
   <section id="start-modal" role="dialog" aria-modal="true" aria-labelledby="start-title">
     <div class="modal-card">
-      <h1 id="start-title" class="modal-title">GyroBanner v5</h1>
+      <h1 id="start-title" class="modal-title">GyroBanner</h1>
       <p class="modal-desc">
-        Okamžitě po spuštění vyblikává nápis a <strong>sám se průběžně dolaďuje</strong> podle vašich bodů zvratu, úhlu oblouku i tempa mávání (před sebou i nad hlavou).
+        Vyblikává nápis přesně v prostoru při mávání zleva doprava (1 → N) i zpět (N → 1) a <strong>sám se průběžně dolaďuje</strong> podle vašeho oblouku a tempa.
       </p>
 
       <div class="field-group" style="margin-top: 16px;">
@@ -680,58 +631,53 @@
       </div>
 
       <p class="modal-desc" style="font-size: 12px; text-align: center; margin-top: 14px;">
-        Tip: Nastavte jas iPhonu na 100 %. Prvních pár mávnutí se nápis sám srovná do vašeho rytmu.
+        Tip: Nastavte jas iPhonu na 100 %. Prvních pár mávnutí se nápis sám srovná do prostoru.
       </p>
     </div>
   </section>
 
-  <!-- CELOOBRAZOVKOVÝ PANEL NASTAVENÍ S SAFE-AREA ODSAZENÍM -->
+  <!-- CELOOBRAZOVKOVÝ PANEL NASTAVENÍ S NEPRŮHLEDNOU LEPKAVOU HLAVIČKOU -->
   <aside id="settings-drawer" aria-label="Nastavení banneru">
     <div class="drawer-inner">
       <div class="drawer-header">
         <div>
           <strong style="font-size: 16px;">Nastavení nápisu</strong>
-          <div id="telemetry-readout" class="telemetry">Oblouk: 50° | Půlkmit: 480 ms | čelem</div>
+          <div id="telemetry-readout" class="telemetry">Oblouk: 48° | Půlkmit: 480 ms | čelem</div>
         </div>
-        <button id="btn-close-drawer" class="close-header-btn" type="button">
-          ✕ Zavřít
+        <button id="btn-close-drawer" class="show-banner-btn" type="button">
+          ▶ Zobrazit
         </button>
       </div>
 
-      <!-- Text nápisu -->
+      <!-- Text nápisu + rychlé předvolby -->
       <div class="field-group">
         <label for="banner-text" class="field-label">Text nápisu</label>
         <input id="banner-text" class="text-input" type="text" value="JSEM TADY!" maxlength="60" />
-      </div>
-
-      <!-- Režim zobrazení v kalibrované trase -->
-      <div class="field-group">
-        <span class="field-label">Režim zobrazení</span>
-        <div class="chip-row-3" id="readability-modes">
-          <button type="button" class="chip-btn active" data-mode="strobe">⚡ Auto Strobo POV</button>
-          <button type="button" class="chip-btn" data-mode="window">Scroll (Výřez)</button>
-          <button type="button" class="chip-btn" data-mode="pov">Úzký POV</button>
+        <div class="chip-row" id="text-presets">
+          <button type="button" class="chip-btn" data-text="JSEM TADY!">JSEM TADY!</button>
+          <button type="button" class="chip-btn" data-text="TADY!">TADY!</button>
+          <button type="button" class="chip-btn" data-text="AHOJ!">AHOJ!</button>
+          <button type="button" class="chip-btn" data-text="POZOR!">POZOR!</button>
         </div>
       </div>
 
-      <!-- Nastavení pro režim Auto Strobo POV -->
-      <div id="strobe-panel" class="sub-panel open">
+      <!-- Optimalizace záblesku -->
+      <div class="sub-panel open">
         <div id="strobe-live-metrics" class="live-metrics-pill">
           <span>Záblesk: 28 ms | Pauza: 34 ms</span>
           <span>T½: 480 ms</span>
         </div>
 
-        <label class="toggle-card" style="background: #141418;">
+        <label class="toggle-card">
           <div>
             <strong>Auto optimalizace záblesku</strong>
-            <small>Délka bliknutí a pauzy se počítá z tempa a počtu znaků</small>
+            <small>Počítá délku bliknutí a pauzy z tempa a počtu znaků</small>
           </div>
           <input id="chk-auto-strobe" type="checkbox" checked />
         </label>
 
-        <!-- Korekce poměru záblesk / tma v automatickém režimu -->
         <div id="auto-duty-group" class="field-group">
-          <span class="field-label">Korekce kontrastu záblesku (auto)</span>
+          <span class="field-label">Kontrast záblesku (auto)</span>
           <div class="chip-row-3" id="duty-presets">
             <button type="button" class="chip-btn" data-duty="0.34">Krátký<br><small style="font-weight:500;opacity:0.8;">(ultra ostrý)</small></button>
             <button type="button" class="chip-btn active" data-duty="0.46">Normální<br><small style="font-weight:500;opacity:0.8;">(vyvážený)</small></button>
@@ -739,7 +685,6 @@
           </div>
         </div>
 
-        <!-- Ruční posuvník záblesku (zobrazí se při vypnutí Auto optimalizace) -->
         <div id="manual-strobe-group" class="field-group" style="display: none;">
           <div class="field-row-top">
             <label for="strobe-ms-slider" class="field-label">Ruční délka záblesku</label>
@@ -747,24 +692,6 @@
           </div>
           <input id="strobe-ms-slider" type="range" min="12" max="120" step="1" value="32" />
         </div>
-
-        <div class="field-group" style="margin-top: 2px;">
-          <span class="field-label">Směr vyblikávání písmen</span>
-          <div class="chip-row-3" id="strobe-dir-modes">
-            <button type="button" class="chip-btn active" data-strobe-dir="both-ltr">Oba směry<br><small style="font-weight:500;opacity:0.8;">(vždy 1→N)</small></button>
-            <button type="button" class="chip-btn" data-strobe-dir="right-only">Jen doprava<br><small style="font-weight:500;opacity:0.8;">(zpět potmě)</small></button>
-            <button type="button" class="chip-btn" data-strobe-dir="spatial">Prostorově<br><small style="font-weight:500;opacity:0.8;">(tam i zpět)</small></button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Nastavení pro režim Úzký POV -->
-      <div id="pov-panel" class="sub-panel">
-        <div class="field-row-top">
-          <label for="pov-width-slider" class="field-label">Šířka světelné štěrbiny</label>
-          <span id="pov-width-val" class="badge-val">10 %</span>
-        </div>
-        <input id="pov-width-slider" type="range" min="3" max="35" step="1" value="10" />
       </div>
 
       <!-- Tučnost písma (300 až 900 + rychlé volby) -->
@@ -780,23 +707,6 @@
           <button type="button" class="chip-btn" data-weight="700" style="font-weight: 700;">Tučné 700</button>
           <button type="button" class="chip-btn active" data-weight="900" style="font-weight: 900;">Extra 900</button>
         </div>
-      </div>
-
-      <!-- Rozestup a šířka znaků -->
-      <div class="field-group">
-        <div class="field-row-top">
-          <label for="spacing-slider" class="field-label">Rozestup znaků (Scroll / POV)</label>
-          <span id="spacing-val" class="badge-val">+0.04 em</span>
-        </div>
-        <input id="spacing-slider" type="range" min="0" max="0.45" step="0.01" value="0.04" />
-      </div>
-
-      <div class="field-group">
-        <div class="field-row-top">
-          <label for="scalex-slider" class="field-label">Šířka znaků (horizontální poměr)</label>
-          <span id="scalex-val" class="badge-val">1.00×</span>
-        </div>
-        <input id="scalex-slider" type="range" min="0.60" max="1.60" step="0.05" value="1.00" />
       </div>
 
       <!-- Barva textu -->
@@ -818,13 +728,21 @@
         </div>
       </div>
 
-      <!-- Výška písma -->
+      <!-- Výška a šířka písma -->
       <div class="field-group">
         <div class="field-row-top">
           <label for="size-slider" class="field-label">Výška nápisu na displeji</label>
           <span id="size-val" class="badge-val">76 %</span>
         </div>
         <input id="size-slider" type="range" min="30" max="96" step="1" value="76" />
+      </div>
+
+      <div class="field-group">
+        <div class="field-row-top">
+          <label for="scalex-slider" class="field-label">Šířka znaků (horizontální poměr)</label>
+          <span id="scalex-val" class="badge-val">1.00×</span>
+        </div>
+        <input id="scalex-slider" type="range" min="0.60" max="1.60" step="0.05" value="1.00" />
       </div>
 
       <!-- Manuální ovladač pro demo režim -->
@@ -836,7 +754,7 @@
         <input id="demo-angle-slider" type="range" min="0" max="100" step="0.5" value="50" />
       </div>
 
-      <!-- Přepínače orientace, vodítek a směru -->
+      <!-- Přepínače orientace, směru, vodítek a záře -->
       <div class="toggle-grid">
         <label class="toggle-card">
           <div>
@@ -879,10 +797,6 @@
           Obnovit senzory
         </button>
       </div>
-
-      <button id="btn-bottom-done" class="primary-btn" type="button">
-        Hotovo / Zavřít nastavení
-      </button>
     </div>
   </aside>
 
@@ -891,7 +805,7 @@
       'use strict';
 
       /* =====================================================================
-         STAV APLIKACE — KONTINUÁLNÍ ADAPTACE OBRATŮ A AUTO-OPTIMALIZACE BLESKU
+         STAV APLIKACE — PROSTOROVÝ POV BANNER & KONTINUÁLNÍ ADAPTACE OBRATŮ
          ===================================================================== */
       const ACTIVE_ROUTE_SHARE = 0.82; // Prostředních 82 % oblouku (vynechává mrtvé zóny obratů)
       const DEAD_MARGIN = (1 - ACTIVE_ROUTE_SHARE) / 2; // 0.09 na každém konci
@@ -900,20 +814,16 @@
         mode: 'idle',                  // 'idle' | 'sensors' | 'demo'
         text: 'JSEM TADY!',
         fontWeight: 900,
-        letterSpacingEm: 0.04,
         scaleX: 1.0,
         color: '#FFE600',
         glowEnabled: false,
         glowCss: '0 0 14px rgba(255,230,0,0.45)',
-        readabilityMode: 'strobe',     // 'strobe' | 'window' | 'pov'
         autoStrobe: true,              // Automatický výpočet flashMs a gapMs z T_half a N
         autoDutyRatio: 0.46,           // Poměr rozsvícení ze slotu (0.34 krátký, 0.46 normální, 0.58 delší)
         manualStrobeMs: 32,
         computedFlashMs: 28,
         computedGapMs: 34,
         computedSlotMs: 62,
-        strobeDirection: 'both-ltr',   // 'both-ltr' | 'right-only' | 'spatial'
-        povSlitPercent: 10,
         fontSizeVh: 76,
         rotate90: false,
         invertDirection: false,
@@ -946,7 +856,7 @@
         prevRouteU: 0.5,
         lastFrameTs: null,
 
-        // Stav strobo vyblikávání s přesným hlídáním pauzy (gapMs)
+        // Stav prostorového vyblikávání s přesným hlídáním pauzy (gapMs)
         strobeLastSlot: -1,
         strobeLastDir: 0,
         strobeActiveUntil: 0,
@@ -956,10 +866,7 @@
 
       const els = {
         stage: document.getElementById('stage'),
-        bannerTrack: document.getElementById('banner-track'),
         strobeChar: document.getElementById('strobe-char'),
-        povLeft: document.getElementById('pov-left'),
-        povRight: document.getElementById('pov-right'),
         angleThumb: document.getElementById('angle-thumb'),
         btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
         drawerToggleLabel: document.getElementById('drawer-toggle-label'),
@@ -973,11 +880,9 @@
         btnStartDemo: document.getElementById('btn-start-demo'),
         settingsDrawer: document.getElementById('settings-drawer'),
         btnCloseDrawer: document.getElementById('btn-close-drawer'),
-        btnBottomDone: document.getElementById('btn-bottom-done'),
         telemetryReadout: document.getElementById('telemetry-readout'),
         bannerText: document.getElementById('banner-text'),
-        readabilityModes: document.querySelectorAll('#readability-modes .chip-btn'),
-        strobePanel: document.getElementById('strobe-panel'),
+        textPresets: document.querySelectorAll('#text-presets .chip-btn'),
         strobeLiveMetrics: document.getElementById('strobe-live-metrics'),
         chkAutoStrobe: document.getElementById('chk-auto-strobe'),
         autoDutyGroup: document.getElementById('auto-duty-group'),
@@ -985,15 +890,9 @@
         manualStrobeGroup: document.getElementById('manual-strobe-group'),
         strobeMsSlider: document.getElementById('strobe-ms-slider'),
         strobeMsVal: document.getElementById('strobe-ms-val'),
-        strobeDirModes: document.querySelectorAll('#strobe-dir-modes .chip-btn'),
-        povPanel: document.getElementById('pov-panel'),
-        povWidthSlider: document.getElementById('pov-width-slider'),
-        povWidthVal: document.getElementById('pov-width-val'),
         weightSlider: document.getElementById('weight-slider'),
         weightVal: document.getElementById('weight-val'),
         weightPresets: document.querySelectorAll('#weight-presets .chip-btn'),
-        spacingSlider: document.getElementById('spacing-slider'),
-        spacingVal: document.getElementById('spacing-val'),
         scalexSlider: document.getElementById('scalex-slider'),
         scalexVal: document.getElementById('scalex-val'),
         colorPresets: document.querySelectorAll('#color-presets .chip-btn'),
@@ -1037,7 +936,6 @@
         const chars = Array.from(state.text);
         const n = Math.max(1, chars.length);
 
-        // Dostupný časový slot na 1 znak v aktivní prostřední části trasy (82 % z T_half)
         const activeHalfMs = state.halfSwingMs * ACTIVE_ROUTE_SHARE;
         const slotMs = Math.max(20, activeHalfMs / n);
 
@@ -1045,7 +943,6 @@
         let gapMs;
 
         if (state.autoStrobe) {
-          // Optimální záblesk mezi 14 ms a 65 ms podle tempa, počtu písmen a zvoleného kontrastu
           const rawFlash = slotMs * state.autoDutyRatio;
           flashMs = Math.round(Math.max(14, Math.min(65, rawFlash)));
           gapMs = Math.round(Math.max(8, slotMs - flashMs));
@@ -1066,16 +963,18 @@
       }
 
       /* =====================================================================
-         NASTAVENÍ TEXTU, TYPOGRAFIE A REŽIMŮ ZOBRAZENÍ
+         NASTAVENÍ TEXTU A TYPOGRAFIE
          ===================================================================== */
       function setText(val) {
         const clean = val.length > 0 ? val : ' ';
         state.text = clean;
-        els.bannerTrack.textContent = clean;
         resetStrobeState();
         recalculateStrobeTiming();
         if (els.bannerText.value !== val) els.bannerText.value = val;
         if (els.startText.value !== val) els.startText.value = val;
+        els.textPresets.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.text === val);
+        });
       }
 
       function setFontWeight(weight) {
@@ -1115,43 +1014,7 @@
         state.strobeNextAllowedAt = 0;
         state.strobeActiveChar = '';
         els.strobeChar.style.opacity = '0';
-      }
-
-      function setReadabilityMode(mode) {
-        state.readabilityMode = mode;
-
-        els.readabilityModes.forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.mode === mode);
-        });
-
-        els.strobePanel.classList.toggle('open', mode === 'strobe');
-        els.povPanel.classList.toggle('open', mode === 'pov');
-
-        if (mode === 'strobe') {
-          els.bannerTrack.style.display = 'none';
-          els.strobeChar.style.display = 'flex';
-          resetStrobeState();
-        } else {
-          els.strobeChar.style.display = 'none';
-          els.bannerTrack.style.display = 'block';
-        }
-
-        if (mode === 'pov') {
-          const half = (100 - state.povSlitPercent) / 2;
-          els.povLeft.style.width = half + '%';
-          els.povRight.style.width = half + '%';
-        } else {
-          els.povLeft.style.width = '0%';
-          els.povRight.style.width = '0%';
-        }
-      }
-
-      function setStrobeDirection(dir) {
-        state.strobeDirection = dir;
-        resetStrobeState();
-        els.strobeDirModes.forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.strobeDir === dir);
-        });
+        els.strobeChar.style.visibility = 'hidden';
       }
 
       function setAutoStrobeEnabled(enabled) {
@@ -1178,7 +1041,7 @@
       function openDrawer() {
         els.settingsDrawer.classList.add('open');
         els.settingsDrawer.scrollTop = 0;
-        els.drawerToggleLabel.textContent = 'Zavřít';
+        els.drawerToggleLabel.textContent = 'Zobrazit';
       }
 
       function closeDrawer() {
@@ -1187,7 +1050,7 @@
       }
 
       /* =====================================================================
-         OKAMŽITÝ START / RESET KONTINUÁLNÍ ADAPTACE BEZ BLOKOVÁNÍ
+         OKAMŽITÝ START / RESET KONTINUÁLNÍ ADAPTACE
          ===================================================================== */
       function resetContinuousAdaptation() {
         if (state.mode === 'demo') {
@@ -1201,7 +1064,6 @@
           return;
         }
 
-        // Výchozí přirozený odhad oblouku (48°) a půlkmitu (480 ms) — ihned se vyblikává
         state.rawAngleDeg = 0;
         state.filteredRateDegSec = 0;
         state.minAngle = -24;
@@ -1270,11 +1132,10 @@
         const rawWorldYawDegSec = -(rot.beta * gx + rot.gamma * gy + rot.alpha * gz);
         state.filteredRateDegSec += (rawWorldYawDegSec - state.filteredRateDegSec) * 0.38;
 
-        // Mrtvé pásmo klidového šumu
         const effectiveRate = Math.abs(state.filteredRateDegSec) > 3.2 ? state.filteredRateDegSec : 0;
         state.rawAngleDeg += effectiveRate * dt;
 
-        // Plynulý wash-out proti dlouhodobému driftu integrálu (udržuje střed kolem středu trasy)
+        // Plynulý wash-out proti dlouhodobému driftu integrálu
         const mid = (state.minAngle + state.maxAngle) * 0.5;
         state.rawAngleDeg -= (state.rawAngleDeg - mid) * (0.09 * dt);
 
@@ -1284,10 +1145,9 @@
       function processContinuousAdaptation(now) {
         const angle = state.rawAngleDeg;
         const rate = state.filteredRateDegSec;
-        const RATE_THRESH = 22;   // deg/s — práh pro potvrzení změny směru
-        const MIN_SWING_DEG = 8;  // minimální úhel od minulého obratu proti chvění ruky
+        const RATE_THRESH = 22;
+        const MIN_SWING_DEG = 8;
 
-        // Rychlejší učení při prvních 4 obratech (alpha = 0.65), poté plynulá stabilizace (alpha = 0.35)
         const emaAlpha = state.reversalsSeen < 4 ? 0.65 : 0.35;
 
         if (state.liveMoveDir === 0) {
@@ -1300,7 +1160,6 @@
         } else if (state.liveMoveDir > 0) {
           if (angle > state.liveExtremeAngle) state.liveExtremeAngle = angle;
 
-          // Detekován pravý bod zvratu (pohyb se obrací doleva)
           if (rate < -RATE_THRESH && (state.liveExtremeAngle - state.liveLastTurnAngle) >= MIN_SWING_DEG) {
             registerTurnPoint('right', state.liveExtremeAngle, now, emaAlpha);
             state.liveLastTurnAngle = state.liveExtremeAngle;
@@ -1310,7 +1169,6 @@
         } else {
           if (angle < state.liveExtremeAngle) state.liveExtremeAngle = angle;
 
-          // Detekován levý bod zvratu (pohyb se obrací doprava)
           if (rate > RATE_THRESH && (state.liveLastTurnAngle - state.liveExtremeAngle) >= MIN_SWING_DEG) {
             registerTurnPoint('left', state.liveExtremeAngle, now, emaAlpha);
             state.liveLastTurnAngle = state.liveExtremeAngle;
@@ -1319,11 +1177,10 @@
           }
         }
 
-        // Okamžité rozšíření trasy, pokud aktuální švih překročí stávající mez (žádné ořezání textu)
         if (angle > state.maxAngle) state.maxAngle = angle;
         if (angle < state.minAngle) state.minAngle = angle;
 
-        // Rovnoměrné namapování polohy do [0.0, 1.0] mezi levým a pravým bodem zvratu
+        // Normalizovaná prostorová poloha p ∈ [0.0, 1.0] (0 = levý obrat, 1 = pravý obrat)
         const span = Math.max(12, state.maxAngle - state.minAngle);
         const u = (angle - state.minAngle) / span;
         state.routeU = Math.max(0, Math.min(1, u));
@@ -1344,10 +1201,8 @@
           }
         }
 
-        // Aktualizace doby trvání půlkmitu T_half z času mezi po sobě jdoucími obraty
         if (state.liveLastTurnTs > 0) {
           const halfDtMs = now - state.liveLastTurnTs;
-          // Rozumný fyzikální rozsah lidského mávání (180 ms až 1600 ms na půlkmit)
           if (halfDtMs >= 180 && halfDtMs <= 1600) {
             state.halfSwingMs = state.halfSwingMs * (1 - emaAlpha) + halfDtMs * emaAlpha;
             recalculateStrobeTiming();
@@ -1370,7 +1225,7 @@
       }
 
       /* =====================================================================
-         SPUŠTĚNÍ SENZORŮ V iOS SAFARI — OKAMŽITÉ ZOBRAZENÍ BEZ ČEKÁNÍ
+         SPUŠTĚNÍ SENZORŮ V iOS SAFARI
          ===================================================================== */
       async function enableSensorsMode() {
         setText(els.startText.value || 'JSEM TADY!');
@@ -1467,57 +1322,42 @@
       });
 
       /* =====================================================================
-         VYBLIKÁVÁNÍ (AUTO STROBO POV) V AKTIVNÍ ČÁSTI TRASY S GARANTOVANOU PAUZOU
+         OBOUSMĚRNÉ PROSTOROVÉ VYBLIKÁVÁNÍ (1 -> N TAM, N -> 1 ZPĚT)
+         Každý znak má pevné prostorové místo slotIndex ∈ [0, N-1] mezi obraty.
          ===================================================================== */
-      function updateStrobeFrame(now, uPos, velPerSec, rotDeg) {
+      function updateSpatialStrobeFrame(now, uPos, velPerSec, rotDeg) {
         const chars = Array.from(state.text);
         const count = chars.length;
 
         if (count === 0) {
           els.strobeChar.style.opacity = '0';
+          els.strobeChar.style.visibility = 'hidden';
           return;
         }
 
-        // Ořez okrajových mrtvých zón obratů (prostředních 82 % dráhy u ∈ [0.09, 0.91])
+        // Aktivní prostředních 82 % dráhy u ∈ [0.09, 0.91] (vynechává zpomalení v obratech)
         const inActiveZone = uPos >= DEAD_MARGIN && uPos <= (1 - DEAD_MARGIN);
         const moveSign = velPerSec > 0.14 ? 1 : (velPerSec < -0.14 ? -1 : 0);
 
         if (moveSign !== 0 && inActiveZone) {
+          // Prostorové mapování: 0.0 u levého obratu (znak 0) -> 1.0 u pravého obratu (znak N-1)
+          // Při pohybu vpravo (moveSign > 0) prochází sloty 0, 1, ..., N-1 (1 -> N).
+          // Při pohybu vlevo  (moveSign < 0) prochází sloty N-1, ..., 1, 0 (N -> 1).
           const activeU = Math.max(0, Math.min(0.9999, (uPos - DEAD_MARGIN) / ACTIVE_ROUTE_SHARE));
           const slotIndex = Math.floor(activeU * count);
 
-          // Nový znak spustíme jen při přechodu do nového slotu/směru A PO uplynutí povinné tmy gapMs
           if ((slotIndex !== state.strobeLastSlot || moveSign !== state.strobeLastDir) && now >= state.strobeNextAllowedAt) {
             state.strobeLastSlot = slotIndex;
             state.strobeLastDir = moveSign;
 
-            let charIdx = -1;
-
-            if (state.strobeDirection === 'right-only') {
-              if (moveSign > 0) {
-                charIdx = slotIndex;
-              }
-            } else if (state.strobeDirection === 'both-ltr') {
-              // Při pohybu doprava i doleva vyblikává vždy čitelně od 1. písmene k poslednímu
-              charIdx = moveSign > 0 ? slotIndex : (count - 1) - slotIndex;
-            } else {
-              // 'spatial': pevná prostorová pozice v oblouku (tam 1→N, zpět N→1)
-              charIdx = slotIndex;
-            }
-
-            if (charIdx >= 0 && charIdx < count) {
-              const ch = chars[charIdx];
-              if (ch && ch.trim().length > 0) {
-                state.strobeActiveChar = ch;
-                state.strobeActiveUntil = now + state.computedFlashMs;
-                state.strobeNextAllowedAt = state.strobeActiveUntil + state.computedGapMs;
-              } else {
-                // Mezera ve slově = tichá pauza bez rozsvícení
-                state.strobeActiveUntil = 0;
-                state.strobeNextAllowedAt = now + Math.round(state.computedGapMs * 0.8);
-              }
+            const ch = chars[slotIndex];
+            if (ch && ch.trim().length > 0) {
+              state.strobeActiveChar = ch;
+              state.strobeActiveUntil = now + state.computedFlashMs;
+              state.strobeNextAllowedAt = state.strobeActiveUntil + state.computedGapMs;
             } else {
               state.strobeActiveUntil = 0;
+              state.strobeNextAllowedAt = now + Math.round(state.computedGapMs * 0.8);
             }
           }
         }
@@ -1528,9 +1368,11 @@
           }
           els.strobeChar.style.transform =
             `translate3d(-50%, -50%, 0) rotate(${rotDeg}deg) scaleX(${state.scaleX})`;
+          els.strobeChar.style.visibility = 'visible';
           els.strobeChar.style.opacity = '1';
         } else {
           els.strobeChar.style.opacity = '0';
+          els.strobeChar.style.visibility = 'hidden';
         }
       }
 
@@ -1542,8 +1384,7 @@
         const dtFrame = Math.min(0.05, Math.max(0.001, (now - state.lastFrameTs) / 1000));
         state.lastFrameTs = now;
 
-        const lerpFactor = state.readabilityMode === 'strobe' ? 0.62 : 0.38;
-        state.displayRouteU += (state.routeU - state.displayRouteU) * lerpFactor;
+        state.displayRouteU += (state.routeU - state.displayRouteU) * 0.62;
 
         const effectiveU = state.invertDirection ? (1 - state.displayRouteU) : state.displayRouteU;
 
@@ -1553,18 +1394,7 @@
 
         const rotDeg = state.rotate90 ? 90 : 0;
 
-        if (state.readabilityMode === 'strobe') {
-          updateStrobeFrame(now, effectiveU, state.routeVelPerSec, rotDeg);
-        } else {
-          const normSigned = effectiveU * 2 - 1;
-          const textWidth = els.bannerTrack.offsetWidth || window.innerWidth;
-          const viewWidth = window.innerWidth;
-          const maxOffsetPx = Math.max(viewWidth * 0.5, (textWidth - viewWidth * 0.15) / 2);
-          const offsetX = normSigned * maxOffsetPx;
-
-          els.bannerTrack.style.transform =
-            `translate3d(calc(-50% + ${offsetX.toFixed(1)}px), -50%, 0) rotate(${rotDeg}deg) scaleX(${state.scaleX})`;
-        }
+        updateSpatialStrobeFrame(now, effectiveU, state.routeVelPerSec, rotDeg);
 
         // Spodní indikátor pozice v kalibrované trase (4 % až 96 % šířky lišty)
         const thumbLeftPct = 4 + Math.max(0, Math.min(1, effectiveU)) * 92;
@@ -1606,7 +1436,6 @@
       });
 
       els.btnCloseDrawer.addEventListener('click', closeDrawer);
-      els.btnBottomDone.addEventListener('click', closeDrawer);
 
       els.stage.addEventListener('click', () => {
         if (els.settingsDrawer.classList.contains('open')) {
@@ -1617,8 +1446,8 @@
       els.startText.addEventListener('input', (e) => setText(e.target.value));
       els.bannerText.addEventListener('input', (e) => setText(e.target.value));
 
-      els.readabilityModes.forEach((btn) => {
-        btn.addEventListener('click', () => setReadabilityMode(btn.dataset.mode));
+      els.textPresets.forEach((btn) => {
+        btn.addEventListener('click', () => setText(btn.dataset.text));
       });
 
       els.chkAutoStrobe.addEventListener('change', (e) => {
@@ -1635,27 +1464,9 @@
         recalculateStrobeTiming();
       });
 
-      els.strobeDirModes.forEach((btn) => {
-        btn.addEventListener('click', () => setStrobeDirection(btn.dataset.strobeDir));
-      });
-
-      els.povWidthSlider.addEventListener('input', (e) => {
-        state.povSlitPercent = Number(e.target.value);
-        els.povWidthVal.textContent = state.povSlitPercent + ' %';
-        if (state.readabilityMode === 'pov') {
-          setReadabilityMode('pov');
-        }
-      });
-
       els.weightSlider.addEventListener('input', (e) => setFontWeight(e.target.value));
       els.weightPresets.forEach((btn) => {
         btn.addEventListener('click', () => setFontWeight(btn.dataset.weight));
-      });
-
-      els.spacingSlider.addEventListener('input', (e) => {
-        state.letterSpacingEm = Number(e.target.value);
-        document.documentElement.style.setProperty('--banner-spacing', state.letterSpacingEm.toFixed(2) + 'em');
-        els.spacingVal.textContent = `+${state.letterSpacingEm.toFixed(2)} em`;
       });
 
       els.scalexSlider.addEventListener('input', (e) => {
@@ -1710,12 +1521,11 @@
 
       // Počáteční nastavení a spuštění smyčky
       checkHttpsContext();
+      setText('JSEM TADY!');
       setFontWeight(900);
       setColor('#FFE600', '0 0 14px rgba(255,230,0,0.45)');
-      setReadabilityMode('strobe');
       setAutoStrobeEnabled(true);
       setAutoDutyRatio(0.46);
-      setStrobeDirection('both-ltr');
       recalculateStrobeTiming();
       requestAnimationFrame(frameLoop);
     })();
