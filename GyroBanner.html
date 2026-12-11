@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>GyroBanner v6 — Prostorový POV &amp; Auto Strobo</title>
+  <title>GyroBanner v7 — Prostorový POV pro diváka &amp; Auto Strobo</title>
   <style>
     /* =======================================================================
        ZÁKLADNÍ VZHLED A BEZPEČNÉ ROZLOŽENÍ PRO iOS SAFARI (100dvh + SAFE AREA)
@@ -47,7 +47,7 @@
       --banner-color: #FFE600;
       --banner-size: 76vh;
       --banner-size-dvh: 76dvh;
-      --banner-weight: 900;
+      --banner-weight: 800;
       --banner-scale-x: 1;
       --banner-glow: none;
     }
@@ -263,6 +263,8 @@
       font-size: 14px;
       line-height: 1.45;
       color: #a1a1aa;
+    }
+
     /* Celoobrazovkový posuvný panel Nastavení s neprůhledným pozadím a safe-area odsazením */
     #settings-drawer {
       position: fixed;
@@ -607,7 +609,7 @@
     <div class="modal-card">
       <h1 id="start-title" class="modal-title">GyroBanner</h1>
       <p class="modal-desc">
-        Vyblikává nápis přesně v prostoru při mávání zleva doprava (1 → N) i zpět (N → 1) a <strong>sám se průběžně dolaďuje</strong> podle vašeho oblouku a tempa.
+        Otočte displej směrem k davu (nad hlavou i před sebou) a mávejte ze strany na stranu. Nápis se vyblikává <strong>zleva doprava pro diváka</strong> a sám se dolaďuje.
       </p>
 
       <div class="field-group" style="margin-top: 16px;">
@@ -661,6 +663,21 @@
         </div>
       </div>
 
+      <!-- Tloušťka písma (300 až 900 + rychlé volby) -->
+      <div class="field-group">
+        <div class="field-row-top">
+          <label for="weight-slider" class="field-label">Tloušťka písma (Font Weight)</label>
+          <span id="weight-val" class="badge-val">800 (Heavy)</span>
+        </div>
+        <input id="weight-slider" type="range" min="300" max="900" step="100" value="800" />
+        <div class="chip-row" id="weight-presets">
+          <button type="button" class="chip-btn" data-weight="300" style="font-weight: 300;">Tenké 300</button>
+          <button type="button" class="chip-btn" data-weight="500" style="font-weight: 500;">Střední 500</button>
+          <button type="button" class="chip-btn" data-weight="700" style="font-weight: 700;">Tučné 700</button>
+          <button type="button" class="chip-btn active" data-weight="900" style="font-weight: 900;">Extra 900</button>
+        </div>
+      </div>
+
       <!-- Optimalizace záblesku -->
       <div class="sub-panel open">
         <div id="strobe-live-metrics" class="live-metrics-pill">
@@ -691,21 +708,6 @@
             <span id="strobe-ms-val" class="badge-val">32 ms</span>
           </div>
           <input id="strobe-ms-slider" type="range" min="12" max="120" step="1" value="32" />
-        </div>
-      </div>
-
-      <!-- Tučnost písma (300 až 900 + rychlé volby) -->
-      <div class="field-group">
-        <div class="field-row-top">
-          <label for="weight-slider" class="field-label">Tučnost písma (Font Weight)</label>
-          <span id="weight-val" class="badge-val">900 (Black)</span>
-        </div>
-        <input id="weight-slider" type="range" min="300" max="900" step="100" value="900" />
-        <div class="chip-row" id="weight-presets">
-          <button type="button" class="chip-btn" data-weight="300" style="font-weight: 300;">Tenké 300</button>
-          <button type="button" class="chip-btn" data-weight="500" style="font-weight: 500;">Střední 500</button>
-          <button type="button" class="chip-btn" data-weight="700" style="font-weight: 700;">Tučné 700</button>
-          <button type="button" class="chip-btn active" data-weight="900" style="font-weight: 900;">Extra 900</button>
         </div>
       </div>
 
@@ -767,7 +769,7 @@
         <label class="toggle-card">
           <div>
             <strong>Obrátit směr</strong>
-            <small>Vlevo ↔ vpravo</small>
+            <small>Proti zrcadlu / držíš k sobě</small>
           </div>
           <input id="chk-invert" type="checkbox" />
         </label>
@@ -805,15 +807,16 @@
       'use strict';
 
       /* =====================================================================
-         STAV APLIKACE — PROSTOROVÝ POV BANNER & KONTINUÁLNÍ ADAPTACE OBRATŮ
+         STAV APLIKACE — PROSTOROVÝ POV BANNER PRO DIVÁKA & ADAPTACE OBRATŮ
          ===================================================================== */
+      const STORAGE_KEY = 'gyro_banner_settings_v7';
       const ACTIVE_ROUTE_SHARE = 0.82; // Prostředních 82 % oblouku (vynechává mrtvé zóny obratů)
       const DEAD_MARGIN = (1 - ACTIVE_ROUTE_SHARE) / 2; // 0.09 na každém konci
 
       const state = {
         mode: 'idle',                  // 'idle' | 'sensors' | 'demo'
         text: 'JSEM TADY!',
-        fontWeight: 900,
+        fontWeight: 800,
         scaleX: 1.0,
         color: '#FFE600',
         glowEnabled: false,
@@ -826,7 +829,7 @@
         computedSlotMs: 62,
         fontSizeVh: 76,
         rotate90: false,
-        invertDirection: false,
+        invertDirection: false,        // false = displej směřuje k divákovi v davu (1->N zleva doprava pro diváka)
         guidesEnabled: false,
 
         // Fúze gyroskopu a gravitačního vektoru + high-pass wash-out proti driftu
@@ -848,8 +851,8 @@
         liveExtremeAngle: 0,
         liveLastTurnAngle: 0,
         liveLastTurnTs: 0,
-
-        // Normalizovaná poloha v trase: 0.0 (levý obrat) .. 1.0 (pravý obrat)
+        // Normalizovaná poloha v trase z pohledu pozorovatele v davu:
+        // 0.0 = levý okraj pro diváka (znak 0), 1.0 = pravý okraj pro diváka (znak N-1)
         routeU: 0.5,
         displayRouteU: 0.5,
         routeVelPerSec: 0,
@@ -919,14 +922,66 @@
         900: '900 (Black)'
       };
 
+      function savePreferences() {
+        try {
+          const payload = {
+            text: state.text,
+            fontWeight: state.fontWeight,
+            scaleX: state.scaleX,
+            color: state.color,
+            glowEnabled: state.glowEnabled,
+            autoStrobe: state.autoStrobe,
+            autoDutyRatio: state.autoDutyRatio,
+            manualStrobeMs: state.manualStrobeMs,
+            fontSizeVh: state.fontSizeVh,
+            rotate90: state.rotate90,
+            invertDirection: state.invertDirection,
+            guidesEnabled: state.guidesEnabled
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (_) {
+          // Ignorujeme v anonymním režimu Safari
+        }
+      }
+
+      function loadPreferences() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          return JSON.parse(raw);
+        } catch (_) {
+          return null;
+        }
+      }
+
       /* =====================================================================
          KONTROLA HTTPS PROSTŘEDÍ
          ===================================================================== */
-      function checkHttpsContext() {
-        const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-        if (window.isSecureContext === false && !isLocal) {
-          els.httpsAlert.classList.add('show');
-        }
+      function setFontWeight(weight, skipSave) {
+        const w = Math.max(300, Math.min(900, Number(weight) || 800));
+        state.fontWeight = w;
+        document.documentElement.style.setProperty('--banner-weight', String(w));
+        els.strobeChar.style.fontWeight = String(w);
+        els.weightSlider.value = String(w);
+        els.weightVal.textContent = WEIGHT_LABELS[w] || String(w);
+
+        els.weightPresets.forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.weight) === w);
+        });
+        if (!skipSave) savePreferences();
+      }
+
+      function setColor(hex, glow, skipSave) {
+        state.color = hex;
+        state.glowCss = glow || 'none';
+        document.documentElement.style.setProperty('--banner-color', hex);
+        applyGlow();
+
+        els.colorPresets.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.color === hex);
+        });
+        if (!skipSave) savePreferences();
+      }
       }
 
       /* =====================================================================
@@ -1128,8 +1183,10 @@
 
         state.hasMotionData = true;
 
-        // 2. Úhlová rychlost kolem svislé osy světa (deg/s)
-        const rawWorldYawDegSec = -(rot.beta * gx + rot.gamma * gy + rot.alpha * gz);
+        // 2. Úhlová rychlost kolem svislé osy světa (deg/s) — orientovaná pro diváka v davu:
+        // Když držící mává displejem otočeným k davu zleva doprava (z pohledu diváka),
+        // úhel roste z 0.0 (levý okraj pro diváka) k 1.0 (pravý okraj pro diváka).
+        const rawWorldYawDegSec = (rot.beta * gx + rot.gamma * gy + rot.alpha * gz);
         state.filteredRateDegSec += (rawWorldYawDegSec - state.filteredRateDegSec) * 0.38;
 
         const effectiveRate = Math.abs(state.filteredRateDegSec) > 3.2 ? state.filteredRateDegSec : 0;
@@ -1251,63 +1308,64 @@
           }
 
           window.removeEventListener('devicemotion', handleDeviceMotion, true);
-          window.removeEventListener('deviceorientation', handleDeviceOrientation, true);
+      els.startText.addEventListener('input', (e) => {
+        setText(e.target.value);
+        savePreferences();
+      });
+      els.bannerText.addEventListener('input', (e) => {
+        setText(e.target.value);
+        savePreferences();
+      });
 
-          window.addEventListener('devicemotion', handleDeviceMotion, true);
-          window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+      els.textPresets.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setText(btn.dataset.text);
+          savePreferences();
+        });
+      });
 
-          state.mode = 'sensors';
-          state.lastMotionTs = performance.now();
+      els.chkAutoStrobe.addEventListener('change', (e) => {
+        setAutoStrobeEnabled(e.target.checked);
+        savePreferences();
+      });
 
-          els.startModal.classList.add('hidden');
-          els.demoControlPanel.classList.remove('open');
-          requestWakeLock();
-          resetContinuousAdaptation();
+      els.dutyPresets.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setAutoDutyRatio(btn.dataset.duty);
+          savePreferences();
+        });
+      });
 
-          setTimeout(() => {
-            if (state.mode === 'sensors' && !state.hasMotionData && !state.hasOrientationData) {
-              updateStatus('Bez dat ze senzorů', 'warn');
-              els.demoControlPanel.classList.add('open');
-            }
-          }, 1400);
-
-        } catch (err) {
-          els.sensorError.textContent = 'Nepodařilo se aktivovat senzory (' + (err && err.message ? err.message : 'chyba') + '). Ověřte HTTPS a zkuste stránku otevřít v novém listu Safari.';
-          els.sensorError.classList.add('show');
-        }
-      }
-
-      function enableDemoMode() {
-        setText(els.startText.value || 'JSEM TADY!');
-        state.mode = 'demo';
-        state.minAngle = 0;
-        state.maxAngle = 100;
-        state.halfSwingMs = 520;
-        state.routeU = 0.5;
-        state.displayRouteU = 0.5;
-        state.prevRouteU = 0.5;
-        resetStrobeState();
+      els.strobeMsSlider.addEventListener('input', (e) => {
+        state.manualStrobeMs = Number(e.target.value);
+        els.strobeMsVal.textContent = state.manualStrobeMs + ' ms';
         recalculateStrobeTiming();
+        savePreferences();
+      });
 
-        els.demoAngleSlider.value = '50';
-        els.demoAngleVal.textContent = '50 %';
+      els.weightSlider.addEventListener('input', (e) => setFontWeight(e.target.value));
+      els.weightPresets.forEach((btn) => {
+        btn.addEventListener('click', () => setFontWeight(btn.dataset.weight));
+      });
 
-        els.startModal.classList.add('hidden');
-        els.demoControlPanel.classList.add('open');
-        updateStatus(`Demo • ${state.computedFlashMs}ms / ${state.computedGapMs}ms`, 'demo');
-        requestWakeLock();
-      }
+      els.scalexSlider.addEventListener('input', (e) => {
+        state.scaleX = Number(e.target.value);
+        document.documentElement.style.setProperty('--banner-scale-x', state.scaleX.toFixed(2));
+        els.scalexVal.textContent = state.scaleX.toFixed(2) + '×';
+        savePreferences();
+      });
 
-      /* =====================================================================
-         SCREEN WAKE LOCK
-         ===================================================================== */
-      async function requestWakeLock() {
-        try {
-          if ('wakeLock' in navigator && !state.wakeLock) {
-            state.wakeLock = await navigator.wakeLock.request('screen');
-            state.wakeLock.addEventListener('release', () => {
-              state.wakeLock = null;
-            });
+      els.colorPresets.forEach((btn) => {
+        btn.addEventListener('click', () => setColor(btn.dataset.color, btn.dataset.glow));
+      });
+
+      els.sizeSlider.addEventListener('input', (e) => {
+        state.fontSizeVh = Number(e.target.value);
+        document.documentElement.style.setProperty('--banner-size', state.fontSizeVh + 'vh');
+        document.documentElement.style.setProperty('--banner-size-dvh', state.fontSizeVh + 'dvh');
+        els.sizeVal.textContent = state.fontSizeVh + ' %';
+        savePreferences();
+      });
           }
         } catch (_) {
           // Ignorujeme
@@ -1502,30 +1560,84 @@
 
       els.chkRotate.addEventListener('change', (e) => {
         state.rotate90 = e.target.checked;
+        savePreferences();
       });
 
       els.chkInvert.addEventListener('change', (e) => {
         state.invertDirection = e.target.checked;
         resetStrobeState();
+        savePreferences();
       });
 
       els.chkGuides.addEventListener('change', (e) => {
         state.guidesEnabled = e.target.checked;
         document.body.classList.toggle('guides-on', state.guidesEnabled);
+        savePreferences();
       });
 
       els.chkGlow.addEventListener('change', (e) => {
         state.glowEnabled = e.target.checked;
         applyGlow();
+        savePreferences();
       });
 
-      // Počáteční nastavení a spuštění smyčky
+      // Počáteční nastavení (načtení uložených voleb z localStorage) a spuštění smyčky
       checkHttpsContext();
-      setText('JSEM TADY!');
-      setFontWeight(900);
-      setColor('#FFE600', '0 0 14px rgba(255,230,0,0.45)');
-      setAutoStrobeEnabled(true);
-      setAutoDutyRatio(0.46);
+      const saved = loadPreferences();
+
+      setText(saved && typeof saved.text === 'string' ? saved.text : 'JSEM TADY!');
+      setFontWeight(saved && saved.fontWeight ? saved.fontWeight : 800, true);
+
+      const initialColor = saved && saved.color ? saved.color : '#FFE600';
+      const matchingColorBtn = Array.from(els.colorPresets).find((b) => b.dataset.color === initialColor);
+      setColor(initialColor, matchingColorBtn ? matchingColorBtn.dataset.glow : '0 0 14px rgba(255,230,0,0.45)', true);
+
+      if (saved && typeof saved.scaleX === 'number') {
+        state.scaleX = saved.scaleX;
+        document.documentElement.style.setProperty('--banner-scale-x', state.scaleX.toFixed(2));
+        els.scalexSlider.value = String(state.scaleX);
+        els.scalexVal.textContent = state.scaleX.toFixed(2) + '×';
+      }
+
+      if (saved && typeof saved.fontSizeVh === 'number') {
+        state.fontSizeVh = saved.fontSizeVh;
+        document.documentElement.style.setProperty('--banner-size', state.fontSizeVh + 'vh');
+        document.documentElement.style.setProperty('--banner-size-dvh', state.fontSizeVh + 'dvh');
+        els.sizeSlider.value = String(state.fontSizeVh);
+        els.sizeVal.textContent = state.fontSizeVh + ' %';
+      }
+
+      if (saved && typeof saved.manualStrobeMs === 'number') {
+        state.manualStrobeMs = saved.manualStrobeMs;
+        els.strobeMsSlider.value = String(state.manualStrobeMs);
+        els.strobeMsVal.textContent = state.manualStrobeMs + ' ms';
+      }
+
+      setAutoStrobeEnabled(saved && typeof saved.autoStrobe === 'boolean' ? saved.autoStrobe : true);
+      setAutoDutyRatio(saved && typeof saved.autoDutyRatio === 'number' ? saved.autoDutyRatio : 0.46);
+
+      if (saved && typeof saved.rotate90 === 'boolean') {
+        state.rotate90 = saved.rotate90;
+        els.chkRotate.checked = state.rotate90;
+      }
+
+      if (saved && typeof saved.invertDirection === 'boolean') {
+        state.invertDirection = saved.invertDirection;
+        els.chkInvert.checked = state.invertDirection;
+      }
+
+      if (saved && typeof saved.guidesEnabled === 'boolean') {
+        state.guidesEnabled = saved.guidesEnabled;
+        els.chkGuides.checked = state.guidesEnabled;
+        document.body.classList.toggle('guides-on', state.guidesEnabled);
+      }
+
+      if (saved && typeof saved.glowEnabled === 'boolean') {
+        state.glowEnabled = saved.glowEnabled;
+        els.chkGlow.checked = state.glowEnabled;
+        applyGlow();
+      }
+
       recalculateStrobeTiming();
       requestAnimationFrame(frameLoop);
     })();
