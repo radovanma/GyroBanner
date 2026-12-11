@@ -29,16 +29,17 @@
       color: #ffffff;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
       overscroll-behavior: none;
-      touch-action: none;
     }
 
-    input[type="text"], input[type="range"] {
+    button, input, label {
       touch-action: manipulation;
+      cursor: pointer;
     }
 
     input[type="text"] {
       user-select: text;
       -webkit-user-select: text;
+      cursor: text;
     }
 
     :root {
@@ -52,15 +53,22 @@
       --banner-glow: none;
     }
 
-    /* Hlavní jeviště na čistě černém pozadí */
+    /* Hlavní jeviště na čistě černém pozadí — v neaktivním stavu neblokuje klikání */
     #stage {
       position: fixed;
       inset: 0;
+      z-index: 10;
       width: 100%;
       height: 100vh;
       height: 100dvh;
       background: #000000;
       overflow: hidden;
+      touch-action: none;
+      pointer-events: none;
+    }
+
+    body.banner-running #stage {
+      pointer-events: auto;
       cursor: pointer;
     }
 
@@ -219,12 +227,12 @@
     .status-dot.demo { background: #38bdf8; }
 
     /* Úvodní obrazovka pro aktivaci senzorů v iOS Safari */
-    #start-modal {
+    #intro-screen {
       position: fixed;
       inset: 0;
       height: 100vh;
       height: 100dvh;
-      z-index: 60;
+      z-index: 40;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -232,10 +240,12 @@
       background: rgba(0, 0, 0, 0.94);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
+      pointer-events: auto;
     }
 
-    #start-modal.hidden {
+    #intro-screen.hidden {
       display: none;
+      pointer-events: none;
     }
 
     .modal-card {
@@ -244,6 +254,7 @@
       max-height: 100%;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
       border-radius: 28px;
       background: #141417;
       border: 1px solid rgba(255, 255, 255, 0.14);
@@ -272,7 +283,7 @@
       width: 100%;
       height: 100vh;
       height: 100dvh;
-      z-index: 50;
+      z-index: 60;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
@@ -282,10 +293,12 @@
       padding-left: 16px;
       padding-right: 16px;
       display: none;
+      pointer-events: none;
     }
 
     #settings-drawer.open {
       display: block;
+      pointer-events: auto;
     }
 
     .drawer-inner {
@@ -605,7 +618,7 @@
   </header>
 
   <!-- ÚVODNÍ MODÁLNÍ OKNO PRO POVOLENÍ SENZORŮ V iOS SAFARI -->
-  <section id="start-modal" role="dialog" aria-modal="true" aria-labelledby="start-title">
+  <section id="intro-screen" role="dialog" aria-modal="true" aria-labelledby="start-title">
     <div class="modal-card">
       <h1 id="start-title" class="modal-title">GyroBanner</h1>
       <p class="modal-desc">
@@ -627,9 +640,14 @@
         <button id="btn-start-sensors" class="primary-btn" type="button">
           Spustit světelný banner
         </button>
-        <button id="btn-start-demo" class="secondary-btn" type="button">
-          Vyzkoušet bez senzorů (posuvník / myš)
-        </button>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <button id="btn-open-settings-intro" class="secondary-btn" type="button">
+            ⚙ Nastavení
+          </button>
+          <button id="btn-start-demo" class="secondary-btn" type="button">
+            Demo bez senzorů
+          </button>
+        </div>
       </div>
 
       <p class="modal-desc" style="font-size: 12px; text-align: center; margin-top: 14px;">
@@ -875,11 +893,12 @@
         drawerToggleLabel: document.getElementById('drawer-toggle-label'),
         statusDot: document.getElementById('status-dot'),
         statusText: document.getElementById('status-text'),
-        startModal: document.getElementById('start-modal'),
+        introScreen: document.getElementById('intro-screen'),
         httpsAlert: document.getElementById('https-alert'),
         sensorError: document.getElementById('sensor-error'),
         startText: document.getElementById('start-text'),
         btnStartSensors: document.getElementById('btn-start-sensors'),
+        btnOpenSettingsIntro: document.getElementById('btn-open-settings-intro'),
         btnStartDemo: document.getElementById('btn-start-demo'),
         settingsDrawer: document.getElementById('settings-drawer'),
         btnCloseDrawer: document.getElementById('btn-close-drawer'),
@@ -957,31 +976,9 @@
       /* =====================================================================
          KONTROLA HTTPS PROSTŘEDÍ
          ===================================================================== */
-      function setFontWeight(weight, skipSave) {
-        const w = Math.max(300, Math.min(900, Number(weight) || 800));
-        state.fontWeight = w;
-        document.documentElement.style.setProperty('--banner-weight', String(w));
-        els.strobeChar.style.fontWeight = String(w);
-        els.weightSlider.value = String(w);
-        els.weightVal.textContent = WEIGHT_LABELS[w] || String(w);
-
-        els.weightPresets.forEach((btn) => {
-          btn.classList.toggle('active', Number(btn.dataset.weight) === w);
-        });
-        if (!skipSave) savePreferences();
-      }
-
-      function setColor(hex, glow, skipSave) {
-        state.color = hex;
-        state.glowCss = glow || 'none';
-        document.documentElement.style.setProperty('--banner-color', hex);
-        applyGlow();
-
-        els.colorPresets.forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.color === hex);
-        });
-        if (!skipSave) savePreferences();
-      }
+      function checkHttpsContext() {
+        const isSecure = window.isSecureContext || location.protocol === 'https:' || location.hostname === 'localhost';
+        els.httpsAlert.classList.toggle('show', !isSecure);
       }
 
       /* =====================================================================
@@ -1032,19 +1029,21 @@
         });
       }
 
-      function setFontWeight(weight) {
-        const w = Math.max(300, Math.min(900, Number(weight) || 900));
+      function setFontWeight(weight, skipSave) {
+        const w = Math.max(300, Math.min(900, Number(weight) || 800));
         state.fontWeight = w;
         document.documentElement.style.setProperty('--banner-weight', String(w));
+        els.strobeChar.style.fontWeight = String(w);
         els.weightSlider.value = String(w);
         els.weightVal.textContent = WEIGHT_LABELS[w] || String(w);
 
         els.weightPresets.forEach((btn) => {
           btn.classList.toggle('active', Number(btn.dataset.weight) === w);
         });
+        if (!skipSave) savePreferences();
       }
 
-      function setColor(hex, glow) {
+      function setColor(hex, glow, skipSave) {
         state.color = hex;
         state.glowCss = glow || 'none';
         document.documentElement.style.setProperty('--banner-color', hex);
@@ -1053,6 +1052,7 @@
         els.colorPresets.forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.color === hex);
         });
+        if (!skipSave) savePreferences();
       }
 
       function applyGlow() {
@@ -1105,187 +1105,33 @@
       }
 
       /* =====================================================================
-         OKAMŽITÝ START / RESET KONTINUÁLNÍ ADAPTACE
+         SPUŠTĚNÍ SENZORŮ V iOS SAFARI A REŽIMŮ ZOBRAZENÍ
          ===================================================================== */
-      function resetContinuousAdaptation() {
-        if (state.mode === 'demo') {
-          state.minAngle = 0;
-          state.maxAngle = 100;
-          state.halfSwingMs = 520;
-          state.routeU = 0.5;
-          state.displayRouteU = 0.5;
-          recalculateStrobeTiming();
-          updateStatus('Demo režim', 'demo');
-          return;
-        }
-
-        state.rawAngleDeg = 0;
-        state.filteredRateDegSec = 0;
-        state.minAngle = -24;
-        state.maxAngle = 24;
-        state.halfSwingMs = 480;
-        state.reversalsSeen = 0;
-        state.liveMoveDir = 0;
-        state.liveExtremeAngle = 0;
-        state.liveLastTurnAngle = 0;
-        state.liveLastTurnTs = performance.now();
-
-        resetStrobeState();
-        recalculateStrobeTiming();
-        updateStatus(`Adaptace • ${state.computedFlashMs}ms`, 'warn');
-      }
-
-      /* =====================================================================
-         ZPRACOVÁNÍ SENZORŮ: KONTINUÁLNÍ DETEKCE OBRATŮ (EMA) + WASH-OUT PROTI DRIFTU
-         ===================================================================== */
-      function handleDeviceMotion(event) {
-        if (state.mode !== 'sensors') return;
-
-        const now = performance.now();
-        if (state.lastMotionTs === null) {
-          state.lastMotionTs = now;
-          return;
-        }
-
-        const dt = Math.min(0.05, Math.max(0.001, (now - state.lastMotionTs) / 1000));
-        state.lastMotionTs = now;
-
-        const accInc = event.accelerationIncludingGravity;
-        if (!accInc || typeof accInc.x !== 'number' || typeof accInc.y !== 'number' || typeof accInc.z !== 'number') {
-          return;
-        }
-
-        // 1. Odhad gravitačního vektoru pro automatickou orientaci (před obličejem i nad hlavou)
-        const alphaG = 0.2;
-        state.gravity.x += (accInc.x - state.gravity.x) * alphaG;
-        state.gravity.y += (accInc.y - state.gravity.y) * alphaG;
-        state.gravity.z += (accInc.z - state.gravity.z) * alphaG;
-
-        const norm = Math.hypot(state.gravity.x, state.gravity.y, state.gravity.z);
-        if (norm <= 1.0) return;
-
-        const gx = state.gravity.x / norm;
-        const gy = state.gravity.y / norm;
-        const gz = state.gravity.z / norm;
-
-        if (Math.abs(gz) > 0.72) {
-          state.orientationPose = gz < 0 ? 'nad hlavou' : 'displej dolů';
-        } else if (Math.abs(gy) > 0.72) {
-          state.orientationPose = 'před obličejem';
-        } else {
-          state.orientationPose = 'šikmo';
-        }
-
-        const rot = event.rotationRate;
-        if (!rot || typeof rot.alpha !== 'number' || typeof rot.beta !== 'number' || typeof rot.gamma !== 'number') {
-          return;
-        }
-
-        state.hasMotionData = true;
-
-        // 2. Úhlová rychlost kolem svislé osy světa (deg/s) — orientovaná pro diváka v davu:
-        // Když držící mává displejem otočeným k davu zleva doprava (z pohledu diváka),
-        // úhel roste z 0.0 (levý okraj pro diváka) k 1.0 (pravý okraj pro diváka).
-        const rawWorldYawDegSec = (rot.beta * gx + rot.gamma * gy + rot.alpha * gz);
-        state.filteredRateDegSec += (rawWorldYawDegSec - state.filteredRateDegSec) * 0.38;
-
-        const effectiveRate = Math.abs(state.filteredRateDegSec) > 3.2 ? state.filteredRateDegSec : 0;
-        state.rawAngleDeg += effectiveRate * dt;
-
-        // Plynulý wash-out proti dlouhodobému driftu integrálu
-        const mid = (state.minAngle + state.maxAngle) * 0.5;
-        state.rawAngleDeg -= (state.rawAngleDeg - mid) * (0.09 * dt);
-
-        processContinuousAdaptation(now);
-      }
-
-      function processContinuousAdaptation(now) {
-        const angle = state.rawAngleDeg;
-        const rate = state.filteredRateDegSec;
-        const RATE_THRESH = 22;
-        const MIN_SWING_DEG = 8;
-
-        const emaAlpha = state.reversalsSeen < 4 ? 0.65 : 0.35;
-
-        if (state.liveMoveDir === 0) {
-          if (Math.abs(rate) > RATE_THRESH) {
-            state.liveMoveDir = rate > 0 ? 1 : -1;
-            state.liveLastTurnAngle = angle;
-            state.liveExtremeAngle = angle;
-            state.liveLastTurnTs = now;
+      async function requestWakeLock() {
+        try {
+          if ('wakeLock' in navigator && !state.wakeLock) {
+            state.wakeLock = await navigator.wakeLock.request('screen');
+            state.wakeLock.addEventListener('release', () => {
+              state.wakeLock = null;
+            });
           }
-        } else if (state.liveMoveDir > 0) {
-          if (angle > state.liveExtremeAngle) state.liveExtremeAngle = angle;
-
-          if (rate < -RATE_THRESH && (state.liveExtremeAngle - state.liveLastTurnAngle) >= MIN_SWING_DEG) {
-            registerTurnPoint('right', state.liveExtremeAngle, now, emaAlpha);
-            state.liveLastTurnAngle = state.liveExtremeAngle;
-            state.liveExtremeAngle = angle;
-            state.liveMoveDir = -1;
-          }
-        } else {
-          if (angle < state.liveExtremeAngle) state.liveExtremeAngle = angle;
-
-          if (rate > RATE_THRESH && (state.liveLastTurnAngle - state.liveExtremeAngle) >= MIN_SWING_DEG) {
-            registerTurnPoint('left', state.liveExtremeAngle, now, emaAlpha);
-            state.liveLastTurnAngle = state.liveExtremeAngle;
-            state.liveExtremeAngle = angle;
-            state.liveMoveDir = 1;
-          }
-        }
-
-        if (angle > state.maxAngle) state.maxAngle = angle;
-        if (angle < state.minAngle) state.minAngle = angle;
-
-        // Normalizovaná prostorová poloha p ∈ [0.0, 1.0] (0 = levý obrat, 1 = pravý obrat)
-        const span = Math.max(12, state.maxAngle - state.minAngle);
-        const u = (angle - state.minAngle) / span;
-        state.routeU = Math.max(0, Math.min(1, u));
-      }
-
-      function registerTurnPoint(side, extremeDeg, now, emaAlpha) {
-        const previousSpan = Math.max(14, state.maxAngle - state.minAngle);
-
-        if (side === 'right') {
-          state.maxAngle = state.maxAngle * (1 - emaAlpha) + extremeDeg * emaAlpha;
-          if (state.maxAngle - state.minAngle < Math.max(14, previousSpan * 0.6)) {
-            state.minAngle = state.maxAngle - Math.max(16, previousSpan * 0.85);
-          }
-        } else {
-          state.minAngle = state.minAngle * (1 - emaAlpha) + extremeDeg * emaAlpha;
-          if (state.maxAngle - state.minAngle < Math.max(14, previousSpan * 0.6)) {
-            state.maxAngle = state.minAngle + Math.max(16, previousSpan * 0.85);
-          }
-        }
-
-        if (state.liveLastTurnTs > 0) {
-          const halfDtMs = now - state.liveLastTurnTs;
-          if (halfDtMs >= 180 && halfDtMs <= 1600) {
-            state.halfSwingMs = state.halfSwingMs * (1 - emaAlpha) + halfDtMs * emaAlpha;
-            recalculateStrobeTiming();
-          }
-        }
-
-        state.liveLastTurnTs = now;
-        state.reversalsSeen += 1;
-
-        const arcDeg = Math.round(state.maxAngle - state.minAngle);
-        const statusKind = state.reversalsSeen >= 3 ? '' : 'warn';
-        updateStatus(`${arcDeg}° • ${state.computedFlashMs}ms / ${state.computedGapMs}ms`, statusKind);
-      }
-
-      function handleDeviceOrientation(event) {
-        if (state.mode !== 'sensors') return;
-        if (typeof event.alpha === 'number') {
-          state.hasOrientationData = true;
+        } catch (_) {
+          // Wake Lock nemusí být v některých verzích Safari dostupný
         }
       }
 
-      /* =====================================================================
-         SPUŠTĚNÍ SENZORŮ V iOS SAFARI
-         ===================================================================== */
+      function enterBannerView(modeName) {
+        state.mode = modeName;
+        els.introScreen.classList.add('hidden');
+        document.body.classList.add('banner-running');
+        els.demoControlPanel.classList.toggle('open', modeName === 'demo');
+        resetContinuousAdaptation();
+        requestWakeLock();
+      }
+
       async function enableSensorsMode() {
         setText(els.startText.value || 'JSEM TADY!');
+        savePreferences();
         els.sensorError.classList.remove('show');
         els.sensorError.textContent = '';
 
@@ -1308,68 +1154,23 @@
           }
 
           window.removeEventListener('devicemotion', handleDeviceMotion, true);
-      els.startText.addEventListener('input', (e) => {
-        setText(e.target.value);
-        savePreferences();
-      });
-      els.bannerText.addEventListener('input', (e) => {
-        setText(e.target.value);
-        savePreferences();
-      });
+          window.removeEventListener('deviceorientation', handleDeviceOrientation, true);
+          window.addEventListener('devicemotion', handleDeviceMotion, true);
+          window.addEventListener('deviceorientation', handleDeviceOrientation, true);
 
-      els.textPresets.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          setText(btn.dataset.text);
-          savePreferences();
-        });
-      });
-
-      els.chkAutoStrobe.addEventListener('change', (e) => {
-        setAutoStrobeEnabled(e.target.checked);
-        savePreferences();
-      });
-
-      els.dutyPresets.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          setAutoDutyRatio(btn.dataset.duty);
-          savePreferences();
-        });
-      });
-
-      els.strobeMsSlider.addEventListener('input', (e) => {
-        state.manualStrobeMs = Number(e.target.value);
-        els.strobeMsVal.textContent = state.manualStrobeMs + ' ms';
-        recalculateStrobeTiming();
-        savePreferences();
-      });
-
-      els.weightSlider.addEventListener('input', (e) => setFontWeight(e.target.value));
-      els.weightPresets.forEach((btn) => {
-        btn.addEventListener('click', () => setFontWeight(btn.dataset.weight));
-      });
-
-      els.scalexSlider.addEventListener('input', (e) => {
-        state.scaleX = Number(e.target.value);
-        document.documentElement.style.setProperty('--banner-scale-x', state.scaleX.toFixed(2));
-        els.scalexVal.textContent = state.scaleX.toFixed(2) + '×';
-        savePreferences();
-      });
-
-      els.colorPresets.forEach((btn) => {
-        btn.addEventListener('click', () => setColor(btn.dataset.color, btn.dataset.glow));
-      });
-
-      els.sizeSlider.addEventListener('input', (e) => {
-        state.fontSizeVh = Number(e.target.value);
-        document.documentElement.style.setProperty('--banner-size', state.fontSizeVh + 'vh');
-        document.documentElement.style.setProperty('--banner-size-dvh', state.fontSizeVh + 'dvh');
-        els.sizeVal.textContent = state.fontSizeVh + ' %';
-        savePreferences();
-      });
-          }
-        } catch (_) {
-          // Ignorujeme
+          state.lastMotionTs = performance.now();
+          enterBannerView('sensors');
+        } catch (err) {
+          els.sensorError.textContent = 'Nepodařilo se aktivovat pohybové senzory (' + (err && err.message ? err.message : 'chyba prohlížeče') + ').';
+          els.sensorError.classList.add('show');
         }
+      }
+
+      function enableDemoMode() {
+        setText(els.startText.value || 'JSEM TADY!');
+        savePreferences();
+        els.sensorError.classList.remove('show');
+        enterBannerView('demo');
       }
 
       document.addEventListener('visibilitychange', () => {
@@ -1472,6 +1273,7 @@
          PŘIPOJENÍ OVLÁDACÍCH PRVKŮ
          ===================================================================== */
       els.btnStartSensors.addEventListener('click', enableSensorsMode);
+      els.btnOpenSettingsIntro.addEventListener('click', openDrawer);
       els.btnStartDemo.addEventListener('click', enableDemoMode);
 
       els.btnResetAdaptation.addEventListener('click', () => {
@@ -1481,7 +1283,8 @@
 
       els.btnReaskSensors.addEventListener('click', () => {
         closeDrawer();
-        els.startModal.classList.remove('hidden');
+        document.body.classList.remove('banner-running');
+        els.introScreen.classList.remove('hidden');
       });
 
       els.btnToggleDrawer.addEventListener('click', (e) => {
@@ -1493,7 +1296,12 @@
         }
       });
 
-      els.btnCloseDrawer.addEventListener('click', closeDrawer);
+      els.btnCloseDrawer.addEventListener('click', () => {
+        closeDrawer();
+        if (state.mode === 'idle') {
+          enableSensorsMode();
+        }
+      });
 
       els.stage.addEventListener('click', () => {
         if (els.settingsDrawer.classList.contains('open')) {
@@ -1501,25 +1309,45 @@
         }
       });
 
-      els.startText.addEventListener('input', (e) => setText(e.target.value));
-      els.bannerText.addEventListener('input', (e) => setText(e.target.value));
+      els.stage.addEventListener('touchmove', (e) => {
+        if (state.mode !== 'idle' && !els.settingsDrawer.classList.contains('open')) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      els.startText.addEventListener('input', (e) => {
+        setText(e.target.value);
+        savePreferences();
+      });
+      els.bannerText.addEventListener('input', (e) => {
+        setText(e.target.value);
+        savePreferences();
+      });
 
       els.textPresets.forEach((btn) => {
-        btn.addEventListener('click', () => setText(btn.dataset.text));
+        btn.addEventListener('click', () => {
+          setText(btn.dataset.text);
+          savePreferences();
+        });
       });
 
       els.chkAutoStrobe.addEventListener('change', (e) => {
         setAutoStrobeEnabled(e.target.checked);
+        savePreferences();
       });
 
       els.dutyPresets.forEach((btn) => {
-        btn.addEventListener('click', () => setAutoDutyRatio(btn.dataset.duty));
+        btn.addEventListener('click', () => {
+          setAutoDutyRatio(btn.dataset.duty);
+          savePreferences();
+        });
       });
 
       els.strobeMsSlider.addEventListener('input', (e) => {
         state.manualStrobeMs = Number(e.target.value);
         els.strobeMsVal.textContent = state.manualStrobeMs + ' ms';
         recalculateStrobeTiming();
+        savePreferences();
       });
 
       els.weightSlider.addEventListener('input', (e) => setFontWeight(e.target.value));
@@ -1531,6 +1359,7 @@
         state.scaleX = Number(e.target.value);
         document.documentElement.style.setProperty('--banner-scale-x', state.scaleX.toFixed(2));
         els.scalexVal.textContent = state.scaleX.toFixed(2) + '×';
+        savePreferences();
       });
 
       els.colorPresets.forEach((btn) => {
@@ -1542,6 +1371,7 @@
         document.documentElement.style.setProperty('--banner-size', state.fontSizeVh + 'vh');
         document.documentElement.style.setProperty('--banner-size-dvh', state.fontSizeVh + 'dvh');
         els.sizeVal.textContent = state.fontSizeVh + ' %';
+        savePreferences();
       });
 
       els.demoAngleSlider.addEventListener('input', (e) => {
